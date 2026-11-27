@@ -23,5 +23,7 @@ backend/public/
 # Package.lock
 .package-lock.json
 
-# Development environment variables
-backend/lib/config/env/development.js
+# Environment variables
+.env
+.env.*
+!.env.example

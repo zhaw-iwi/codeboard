@@ -58,16 +58,14 @@ We also need to install MongoDB. Follow the instructions [here](https://www.digi
 
 <!-- CONFIGURATION -->
 ## Configuration
-codeboard requires a number of settings, like database names, passwords, etc.
-All those configurations must be set in the following files
+Settings like database credentials, Mantra and OpenAI are read from `backend/.env` (not in git)
 ```
-backend/lib/config/env/all.js
-backend/lib/config/env/development.js
-backend/lib/config/env/production.js
-backend/lib/config/env/test.js
+cd backend
+cp .env.example .env
 ```
 
-Secrets are read from environment variables (e.g. `DB_PASSWORD`, `SESSION_SECRET`, `OPENAI_API_KEY`).
+Variables that are already set in the environment (e.g. by pm2) take precedence over `.env`.
+The defaults are in `backend/lib/config/config.js`.
 
 <!-- RUN AND TEST -->
 ## Run and Test
@@ -87,7 +85,7 @@ cd backend && npm test
 
 <!-- DEPLOYMENT -->
 ## Deployment
-The app is built on the server; pm2 runs `backend/server.js` with `NODE_ENV=production`.
+The app is built on the server; pm2 runs `backend/server.js`, `backend/.env` contains `NODE_ENV=production`.
 ```
 git pull
 cd backend && npm ci
