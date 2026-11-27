@@ -37,8 +37,8 @@ module.exports = {
   db: {
     port: process.env.DB_PORT || '3306',
     host: process.env.DB_HOST || '127.0.0.1',
-    username: process.env.DB_USER || 'mysqlUser',
-    password: process.env.DB_PASSWORD || 'mysqlPassword',
+    username: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
     database: isTest ? 'codeboard-test' : process.env.DB_NAME || 'codeboard',
   },
 

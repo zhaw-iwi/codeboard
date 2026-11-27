@@ -242,7 +242,7 @@ const addTemplateForJavaJUnit = function () {
             // reads the file relative the process.cwd() (that's where server.js lives)
             var _content = fs.readFileSync(
               config.dbTemplates + '/Java-JUnit/Root/test_submission/SubTest.java',
-              'utf8'
+              'utf8',
             );
 
             return db.TemplateFile.create({
@@ -516,7 +516,7 @@ const addTemplateForPythonUnitTest = function () {
           .then(function (templateFile) {
             var _content = fs.readFileSync(
               config.dbTemplates + '/Python-UnitTest/Root/testSubmission/__init__.py',
-              'utf8'
+              'utf8',
             );
 
             return db.TemplateFile.create({
@@ -534,7 +534,7 @@ const addTemplateForPythonUnitTest = function () {
           .then(function (templateFile) {
             var _content = fs.readFileSync(
               config.dbTemplates + '/Python-UnitTest/Root/testSubmission/subTest.py',
-              'utf8'
+              'utf8',
             );
 
             return db.TemplateFile.create({
