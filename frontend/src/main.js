@@ -14,6 +14,14 @@ const vuetify = createVuetify({
   theme: {
     defaultTheme: 'light',
   },
+  defaults: {
+    VCard: { rounded: 'lg', border: true, flat: true },
+    VBtn: { rounded: 'lg', variant: 'tonal' },
+    VBtnToggle: { rounded: 'lg', VBtn: { rounded: undefined } },
+    VTextField: { variant: 'outlined', density: 'compact' },
+    VTextarea: { variant: 'outlined', density: 'compact' },
+    VSelect: { variant: 'outlined', density: 'compact' },
+  },
 });
 
 import App from './App.vue';

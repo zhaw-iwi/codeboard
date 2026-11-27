@@ -21,10 +21,6 @@ export default defineConfig({
       '/lti': backend,
       '/mantra': backend,
       '/images/projects': backend,
-      '/support': {
-        target: backend,
-        bypass: (req) => (req.method === 'GET' ? '/index.html' : undefined),
-      },
     },
   },
 });

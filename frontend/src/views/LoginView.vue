@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 
+const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const { trigger } = useSnackbar();
@@ -16,7 +17,6 @@ const form = ref(null);
 const requiredRule = [(v) => !!v || 'Required'];
 
 const login = async () => {
-  // Verify if form is valid
   const { valid } = await form.value.validate();
   if (!valid) return;
 
@@ -26,10 +26,13 @@ const login = async () => {
     await authStore.login(username.value, password.value);
 
     if (authStore.user?.role === 'user') {
-      router.push({ name: 'UserProjects', params: { username: authStore.user.username } });
+      router.push(route.query.redirect || { name: 'UserProjects', params: { username: authStore.user.username } });
     }
   } catch (error) {
-    trigger('error', error.response?.status === 401 ? 'Invalid username, email or password.' : 'Unknown error. Please try again.');
+    trigger(
+      'error',
+      error.response?.status === 401 ? 'Invalid username, email or password.' : 'Unknown error. Please try again.',
+    );
   } finally {
     loading.value = false;
   }

@@ -7,44 +7,61 @@ const Placeholder = () => import('@/views/PlaceholderView.vue');
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { name: 'Main', path: '/', component: () => import('@/views/MainView.vue'), meta: { public: true } },
-    { name: 'Signin', path: '/signin', component: Placeholder, meta: { public: true } },
-
-    // user pages
-    { name: 'UserProjects', path: '/users/:username', component: Placeholder },
-    { name: 'UserOverview', path: '/users/:username/overview', component: Placeholder },
-    { name: 'UserSettings', path: '/users/:username/settings', component: Placeholder },
-    { name: 'UserCourses', path: '/users/:username/courses', component: Placeholder },
-    { name: 'UserCourseProjects', path: '/users/:username/courses/:courseId/projects', component: Placeholder },
-    { name: 'UserImages', path: '/users/:username/images', component: Placeholder },
-
-    // projects and courses
-    { name: 'ProjectNew', path: '/projects/new', component: Placeholder },
-    { name: 'ProjectSettings', path: '/projects/:projectId/settings', component: Placeholder },
-    { name: 'ProjectSummary', path: '/projects/:projectId/summary', component: Placeholder },
-    { name: 'ProjectStats', path: '/projects/:projectId/stats', component: Placeholder },
-    { name: 'CourseNew', path: '/courses/new', component: Placeholder },
-    { name: 'CourseSettings', path: '/courses/:courseId/settings', component: Placeholder },
-
-    // user versions
-    { name: 'ProjectVersions', path: '/projects/:projectId/:versionType', component: Placeholder },
-    { name: 'CourseVersions', path: '/courses/:courseId/:versionType', component: Placeholder },
     {
-      name: 'CourseProjectVersions',
-      path: '/courses/:courseId/projects/:projectId/:versionType',
-      component: Placeholder,
+      path: '/',
+      component: () => import('@/layouts/DefaultLayout.vue'),
+      children: [
+        { path: '', redirect: { name: 'Login' } },
+        { name: 'Login', path: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
+
+        // User pages
+        {
+          path: 'users/:username',
+          children: [
+            { name: 'UserProjects', path: '', component: Placeholder },
+            { name: 'UserOverview', path: 'overview', component: Placeholder },
+            { name: 'UserSettings', path: 'settings', component: Placeholder },
+            { name: 'UserCourses', path: 'courses', component: Placeholder },
+            { name: 'UserCourseProjects', path: 'courses/:courseId/projects', component: Placeholder },
+            { name: 'UserImages', path: 'images', component: Placeholder },
+          ],
+        },
+
+        // Projects
+        {
+          path: 'projects',
+          children: [
+            { name: 'ProjectNew', path: 'new', component: Placeholder },
+            { name: 'ProjectSettings', path: ':projectId/settings', component: Placeholder },
+            { name: 'ProjectSummary', path: ':projectId/summary', component: Placeholder },
+            { name: 'ProjectStats', path: ':projectId/stats', component: Placeholder },
+            { name: 'ProjectVersions', path: ':projectId/:versionType', component: Placeholder },
+          ],
+        },
+
+        // Courses
+        {
+          path: 'courses',
+          children: [
+            { name: 'CourseNew', path: 'new', component: Placeholder },
+            { name: 'CourseSettings', path: ':courseId/settings', component: Placeholder },
+            { name: 'CourseVersions', path: ':courseId/:versionType', component: Placeholder },
+            { name: 'CourseProjectVersions', path: ':courseId/projects/:projectId/:versionType', component: Placeholder },
+          ],
+        },
+
+        { name: 'NotFound', path: '404', component: Placeholder, meta: { public: true } },
+        { name: 'Unauthorized', path: '401', component: Placeholder, meta: { public: true } },
+      ],
     },
 
     // IDE
-    { name: 'Ide', path: '/projects/:projectId', component: Placeholder, meta: { public: true } },
-    { name: 'CourseIde', path: '/courses/:courseId/projects/:projectId', component: Placeholder, meta: { public: true } },
+    { name: 'Ide', path: '/projects/:projectId', component: Placeholder, meta: { lti: true } },
+    { name: 'CourseIde', path: '/courses/:courseId/projects/:projectId', component: Placeholder, meta: { lti: true } },
     { name: 'IdeHelpRequest', path: '/projects/:projectId/helprequests/:helpRequestId', component: Placeholder },
     { name: 'IdeSubmission', path: '/projects/:projectId/submissions/:submissionId', component: Placeholder },
     { name: 'IdeUserProject', path: '/projects/:projectId/userprojects/:userprojectId', component: Placeholder },
 
-    { name: 'SupportLtiDebug', path: '/support/lti/debug', component: Placeholder },
-    { name: 'NotFound', path: '/404', component: Placeholder, meta: { public: true } },
-    { name: 'Unauthorized', path: '/401', component: Placeholder, meta: { public: true } },
     { path: '/:pathMatch(.*)*', redirect: '/404' },
   ],
 });
@@ -57,14 +74,15 @@ router.beforeEach(async (to) => {
 
   const isRegisteredUser = authStore.user?.role === 'user';
 
-  // Redirect registered users to their projects
-  if (to.name === 'Main' && isRegisteredUser) {
-    return { name: 'UserProjects', params: { username: authStore.user.username } };
+  // Redirect registered users away from the login page
+  if (to.name === 'Login' && isRegisteredUser) {
+    return to.query.redirect || { name: 'UserProjects', params: { username: authStore.user.username } };
   }
 
-  // Guests and LTI users only get public pages
-  if (!to.meta.public && !isRegisteredUser) {
-    return { name: 'Main' };
+  // LTI users only get the IDE, guests only the public pages
+  const isAllowed = to.meta.public || isRegisteredUser || (to.meta.lti && authStore.isAuthenticated);
+  if (!isAllowed) {
+    return { name: 'Login', query: { redirect: to.fullPath } };
   }
 });
 
