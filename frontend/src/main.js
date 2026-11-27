@@ -5,12 +5,8 @@ import { createPinia } from 'pinia';
 import { createVuetify } from 'vuetify';
 import 'vuetify/styles';
 import '@mdi/font/css/materialdesignicons.css';
-import * as components from 'vuetify/components';
-import * as directives from 'vuetify/directives';
 
 const vuetify = createVuetify({
-  components,
-  directives,
   theme: {
     defaultTheme: 'light',
   },
@@ -21,6 +17,9 @@ const vuetify = createVuetify({
     VTextField: { variant: 'outlined', density: 'compact' },
     VTextarea: { variant: 'outlined', density: 'compact' },
     VSelect: { variant: 'outlined', density: 'compact' },
+    VAutocomplete: { variant: 'outlined', density: 'compact' },
+    VCombobox: { variant: 'outlined', density: 'compact' },
+    VFileInput: { variant: 'outlined', density: 'compact' },
   },
 });
 
