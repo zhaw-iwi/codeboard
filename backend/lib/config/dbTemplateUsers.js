@@ -26,6 +26,8 @@ let addUserRoby = function () {
         }).then(function (user) {
           resolve();
         });
+      } else {
+        resolve();
       }
     });
   });
