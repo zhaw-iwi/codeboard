@@ -9,7 +9,6 @@ const uploadCtrl = require('./controllers/uploadCtrl.js');
 const imgCtrl = require('./controllers/imgCtrl.js');
 const mw = require('./middleware.js');
 const logCtrl = require('./controllers/logCtrl.js');
-const supportCtrl = require('./controllers/supportCtrl.js');
 const chatCtrl = require('./controllers/chatCtrl.js');
 const aiCtrl = require('./controllers/aiCtrl.js')
 
@@ -168,23 +167,20 @@ module.exports = function(app) {
 
 
   /** Routes for the help and chat functionality */
-  app.get('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, chatCtrl.getChatHistory);
-  app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, chatCtrl.addChatLine);
+  // user and project owners only
+  app.get('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwnerElseNextRoute, chatCtrl.getChatHistory);
+  app.get('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.getChatHistory);
+  app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwnerElseNextRoute, chatCtrl.addChatLine);
+  app.post('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.addChatLine);
   app.post('/api/projects/:projectId/chats/delete', mw.isValidProjectId, mw.isAuth, chatCtrl.deleteChatLine);
 
   // app.put('/api/chat/chatLines/:chatLineId', mw.isAuth, chatCtrl.rateChatLine);
   // app.put('/api/chat/chatLines/:chatLineId', mw.isAuth, chatCtrl.rateErrorCompilationMessage); // todo replace by general chatLine rating
 
 
-  /** Routes for the support and debugging functionality */
-  // to do - still needed?
-  app.post('/support/lti/debug', supportCtrl.initLtiSession);
-  app.put('/support/lti/debug/outcome', supportCtrl.sendOutcome);
-
-
   /** Routes to start and stop container */
-  app.get('/api/startContainer/:mantraId/:containerId/start', projectCtrl.startContainer);
-  app.get('/api/stopContainer/:mantraId/:containerId/stop', projectCtrl.stopContainer);
+  app.get('/api/startContainer/:mantraId/:containerId/start', mw.isAuth, projectCtrl.startContainer);
+  app.get('/api/stopContainer/:mantraId/:containerId/stop', mw.isAuth, projectCtrl.stopContainer);
 
 
   /** Routes used for help **/

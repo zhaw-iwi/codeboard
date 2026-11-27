@@ -51,7 +51,6 @@ const addChatLine = function (req, res) {
  * @param res
  */
 const getChatHistory = function (req, res) {
-  // to do: check if req.params.username is the same as the logged in user or if the logged in user is an owner
   chatSrv
     .getChatLines(req.params.username, req.params.projectId)
     .then(function (chatLines) {
