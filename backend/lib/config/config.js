@@ -89,6 +89,12 @@ module.exports = {
     email: 'roby@zhaw.ch',
   },
 
+  // admin user
+  admin: {
+    email: process.env.ADMIN_EMAIL,
+    password: process.env.ADMIN_PASSWORD,
+  },
+
   // the url for the compilation error service (students work)
   compilationErrorSrv: 'http://localhost:80/api/getCompilationErrorMessage',
 

@@ -38,15 +38,17 @@ let addUserRoby = function () {
  */
 let addUserAdmin = function () {
   return new Promise(function (resolve, reject) {
+    if (!config.admin.email || !config.admin.password) return resolve();
+
     db.User.findOne({
       where: { username: 'admin' },
     }).then(function (user) {
       if (user === null) {
         db.User.create({
           username: 'admin',
-          email: 'mict@zhaw.ch',
+          email: config.admin.email,
           role: 'user',
-          password: 'kCiqTwE4O19o',
+          password: config.admin.password,
         }).then(function (user) {
           resolve();
         });
