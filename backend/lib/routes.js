@@ -146,7 +146,7 @@ module.exports = function(app) {
 
   app.get('/api/projects/:projectId/helpRequests/:helpRequestId', mw.isValidProjectIdAndHelpRequestIdCombo, mw.isAuth, mw.isOwner, projectCtrl.getHelpRequest);
   app.get('/api/projects/:projectId/helpRequests', mw.isValidProjectId, mw.isAuth, mw.isOwner, projectCtrl.getAllHelpRequests);
-  app.get('/api/courses/:courseId/helpRequests', mw.isAuth, mw.isValidCourseId, mw.isCourseOwner, courseCtrl.getCourseHelpRequests); // todo check isCourseOwner
+  app.get('/api/courses/:courseId/helpRequests', mw.isAuth, mw.isValidCourseId, mw.isCourseOwner, courseCtrl.getCourseHelpRequests);
   app.get('/api/courses/:courseId/projects/:projectId/helpRequests', mw.isAuth, mw.isValidCourseId, mw.isCourseOwner, mw.isProjectInCourse, courseCtrl.getCourseProjectHelpRequests);
 
 

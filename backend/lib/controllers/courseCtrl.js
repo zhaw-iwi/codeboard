@@ -43,7 +43,7 @@ const createCourseForUser = function (req, res) {
       courseRelations.push(
         db.User.findOne({ where: { username: tmpCourse.username } }).then(function (user) {
           course.setCourseOwnerSet([user]);
-        })
+        }),
       );
 
       // promise all and return course id
@@ -75,26 +75,22 @@ const createCourseForUser = function (req, res) {
 };
 
 /**
- * Get user and all his courses (courseOwnerSet and courseUserSet)
+ * Get user and all his own courses (courseOwnerSet)
  * @param req
  * @param res
  */
-const getUserCourses = function (req, res) {
-  db.User.findOne({
-    attributes: ['id', 'username'],
-    where: { username: req.user.username },
-    include: [
-      { model: db.Course, as: 'courseOwnerSet', required: false },
-      { model: db.Course, as: 'courseUserSet', required: false },
-    ],
-  })
-    .then(function (usr) {
-      res.status(200).json(usr);
-    })
-    .catch(function (err) {
-      console.log('Error while loading courses: ', { error: err.message });
-      res.status(500).json({ message: 'Failed to load courses.' });
+const getUserCourses = async function (req, res) {
+  try {
+    const usr = await db.User.findOne({
+      attributes: ['id', 'username'],
+      where: { username: req.user.username },
+      include: [{ model: db.Course, as: 'courseOwnerSet', required: false }],
     });
+    res.status(200).json(usr);
+  } catch (err) {
+    console.log('Error while loading courses: ', { error: err.message });
+    res.status(500).json({ message: 'Failed to load courses.' });
+  }
 };
 
 /**
@@ -104,13 +100,18 @@ const getUserCourses = function (req, res) {
  */
 const getCourseProjects = async function (req, res) {
   try {
-    // to do: auth?
-    // const username = req.params.username;
     const courseId = req.params.courseId;
 
     const courseProjects = await db.Course.findOne({
       where: { id: courseId },
-      include: [{ model: db.Project, as: 'projectSet', required: false }],
+      include: [
+        {
+          model: db.Project,
+          as: 'projectSet',
+          required: false,
+          include: [{ model: db.User, as: 'ownerSet', attributes: ['username'] }],
+        },
+      ],
     });
 
     if (courseProjects) {
