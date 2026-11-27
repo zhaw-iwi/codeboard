@@ -3,10 +3,6 @@
 module.exports = {
   env: 'production',
 
-  envFolder: 'public',
-
-  dbTemplates: 'lib/config/db_templates',
-
   db: {
     database: 'codeboard',
   },

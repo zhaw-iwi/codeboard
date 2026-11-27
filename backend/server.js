@@ -24,8 +24,6 @@ const env = (process.env.NODE_ENV = process.env.NODE_ENV || 'development');
 var app = express();
 
 if (env === 'development') {
-  app.use(require('connect-livereload')());
-
   // Disable caching of scripts for easier testing
   app.use(function noCache(req, res, next) {
     if (req.url.indexOf('/scripts/') === 0) {
@@ -36,19 +34,19 @@ if (env === 'development') {
     next();
   });
 
-  app.use(express.static(path.join(config.root, '.tmp')));
-  app.use(express.static(path.join(config.root, 'app')));
-  app.set('views', path.normalize(config.root + '/app/views'));
+  // Old Angular app
+  app.use(express.static(path.join(config.root, '../app')));
+  app.set('views', path.join(config.root, '../app/views'));
 }
 
 if (env === 'production') {
   var compression = require('compression');
 
   app.use(compression());
-  app.use(express.static(path.join(config.root, 'frontend/dist')));
-  app.use(express.static(path.join(config.root, 'public')));
-  app.set('views', config.root + '/views'); // where to find the templates (partials and index)
+  app.use(express.static(path.join(config.root, '../frontend/dist')));
 }
+
+app.use(express.static(path.join(config.root, config.envFolder)));
 
 // proxy forward requests to mantra (must be enabled on the test server for local development)
 const proxyMantra = config.mantra.enableProxy;

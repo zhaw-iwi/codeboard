@@ -2,7 +2,7 @@
 
 var path = require('path');
 
-// __dirname = absolute path where this file lives + go up three levels to project root
+// __dirname = absolute path where this file lives + go up three levels to the backend folder
 var rootPath = path.normalize(__dirname + '/../../..');
 
 module.exports = {
@@ -15,8 +15,14 @@ module.exports = {
   // listenHost is used to specify which calls the application listens on
   listenHost: process.env.LISTEN_HOST || '0.0.0.0',
 
-  // path to the root folder
+  // path to the backend folder
   root: rootPath,
+
+  // folder for uploaded images
+  envFolder: 'public',
+
+  // template projects
+  dbTemplates: path.join(rootPath, 'db_templates'),
 
   db: {
     port: process.env.DB_PORT || '3306',

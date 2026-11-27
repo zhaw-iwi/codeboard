@@ -22,6 +22,6 @@ exports.partials = function (req, res) {
  * Send our single page app
  */
 exports.index = function (req, res) {
-  if (config.env === 'production') return res.sendFile(path.join(config.root, 'frontend/dist/index.html'));
+  if (config.env === 'production') return res.sendFile(path.join(config.root, '../frontend/dist/index.html'));
   res.render('index'); // load index.html
 };

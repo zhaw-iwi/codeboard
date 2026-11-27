@@ -3,8 +3,6 @@
 module.exports = {
   env: 'test',
 
-  envFolder: 'app',
-
   db: {
     database: 'codeboard-test',
   },
