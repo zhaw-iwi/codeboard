@@ -120,26 +120,6 @@ const isProjectUser = function (projectId, username) {
 };
 
 /**
- * @description Returns a promise that resolves to true if the user with given username is an owner or a user of a given project.
- * @param projectId the id of the project to check
- * @param username the name of the user whom to check
- * @returns {*|Promise} resolves to true if user is a valid owner or user of the project
- */
-const isProjectOwnerOrUser = function (projectId, username) {
-  var checks = [];
-  // push the two checks, for owner and user, that we want to run
-  checks.push(isProjectOwner(projectId, username));
-  checks.push(isProjectUser(projectId, username));
-
-  // argument '2' means both promises in check must finish and return
-  return Promise.some(checks, 2).then(function (result) {
-    // result is an array of length 2, containing boolean values indicating if current user is a project owner or user
-    // at least one of the two result values must be true
-    return result[0] || result[1];
-  });
-};
-
-/**
  * Defines the relationship between courses and projects
  *
  * @author Janick Michot
@@ -648,7 +628,6 @@ module.exports = {
   getProjectUsers,
   isProjectOwner,
   isProjectUser,
-  isProjectOwnerOrUser,
   setUsersOfProject,
   setUsersAsOwners,
   setCoursesOfProject,

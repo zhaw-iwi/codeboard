@@ -240,49 +240,6 @@ var isUserElseNextRoute = function (req, res, next) {
 };
 
 /**
- * Implementation for the checking if the authenticated user is an owner or a user.
- * Assumes: user is authenticated, :projectid is part of the route
- */
-var isOwnerOrUserImpl = function (req, res, next, onFailUseNextRoute) {
-  // extract the id from the route
-  var projectId = req.params.projectId;
-  // the user should be authenticated at this point
-  var username = req.user.username;
-
-  projectSrv
-    .isProjectOwnerOrUser(projectId, username)
-    .then(function (isOwnerOrUser) {
-      if (isOwnerOrUser) next();
-      else {
-        if (onFailUseNextRoute) next('route');
-        else res.sendStatus(401);
-      }
-    })
-    .catch(function (err) {
-      res.sendStatus(500);
-    });
-};
-
-/**
- * Route can only be access if the current user is owner or user of the project.
- * If user is not owner, a 401 response is send.
- * Assumes: user is authenticated, :projectid is part of the route
- * Executes next() or a  sends a 401.
- */
-var isOwnerOrUser = function (req, res, next) {
-  isOwnerOrUserImpl(req, res, next, false);
-};
-
-/**
- * Route can only be access if the current user is owner or user of the project.
- * Assumes: user is authenticated, :projectid is part of the route
- * Executes next() or next('route').
- */
-var isOwnerOrUserElseNextRoute = function (req, res, next) {
-  isOwnerOrUserImpl(req, res, next, true);
-};
-
-/**
  * Route can only be accessed if the project is public.
  * If project is not public, a 401 response is send.
  * Assumes: :projectId is part of the route
@@ -594,7 +551,6 @@ module.exports = {
   isOwnerElseNextRoute,
   isCourseOwnerElseNextRoute,
   isUserElseNextRoute,
-  isOwnerOrUserElseNextRoute,
   isPublicProject,
   setProjectIdFromLtiRequest,
   isLtiUserElseNextRoute,

@@ -164,24 +164,6 @@ const getProjectSettings = function (req, res) {
     });
 };
 
-const getProjectSummary = function (req, res) {
-  // extract the id from the url
-  var projectId = req.params.projectId;
-
-  db.Project.findAll({
-    attributes: ['id', 'projectname', 'description', 'language', 'isPrivate', 'createdAt'],
-    where: { id: projectId },
-    include: [{ model: db.User, as: 'ownerSet', attributes: ['username'] }],
-  }).then(function (result) {
-    // because of find all the result shouldn't be null but rather an array of length 0
-    if (result !== null && result.length > 0) {
-      res.status(200).json(result[0]); // return the first element in the array
-    } else {
-      res.status(404).json({ msg: 'Project not found.' });
-    }
-  });
-};
-
 /**
  * Returns a full project, i.e. including the files that belong to it, for displaying in the IDE.
  * Assumes: the projectId in the route is valid
@@ -673,49 +655,37 @@ const putProjectForUser = function (req, res) {
  * Depending if the user is looking at his own profile, a different set
  * of information is returned than when looking at some other users profile.
  */
-const getUserProjects = function (req, res) {
+const getUserProjects = async function (req, res) {
   // the part of the URI that has the user name
   const requestedUser = req.params.username;
 
-  if (req.isAuthenticated() && requestedUser === req.user.username) {
-    // the user is authenticated and wants his own projects
-
-    db.User.findOne({
-      attributes: ['username', 'emailPublic', 'name', 'url', 'location', 'institution'],
-      where: { username: req.user.username },
-      include: [
-        {
-          model: db.Project,
-          as: 'ownerSet',
-          required: false,
-          include: [
-            { model: db.User, as: 'ownerSet', attributes: ['username'] },
-            { model: db.User, as: 'userSet', attributes: ['username'] }, // we no longer show the list of users; it makes the query too slow
-          ],
-          attributes: ['id', 'projectname', 'language', 'description', 'createdAt', 'isPrivate'],
-        },
-        {
-          model: db.Project,
-          as: 'userSet',
-          required: false,
-          attributes: ['id', 'projectname', 'language', 'description', 'createdAt', 'isPrivate'],
-        },
-      ],
-    })
-      .then(function (usr) {
-        // it should be safe to assume that user!== null because otherwise the user would not be authenticated
-        // thus we can directly create the object for returning
-
-        // console.log('Server sends: \n' + JSON.stringify(usr, null, 4));
-        res.status(200).json(usr);
-      })
-      .catch(function (err) {
-        console.log(err);
-        res.status(500).json({ message: 'Error while fetching user projects.' });
+  try {
+    if (req.isAuthenticated() && requestedUser === req.user.username) {
+      // the user is authenticated and wants his own projects
+      const usr = await db.User.findOne({
+        attributes: ['username', 'emailPublic', 'name', 'url', 'location', 'institution'],
+        where: { username: req.user.username },
+        include: [
+          {
+            model: db.Project,
+            as: 'ownerSet',
+            required: false,
+            include: [{ model: db.User, as: 'ownerSet', attributes: ['username'] }],
+            attributes: ['id', 'projectname', 'language', 'description', 'createdAt', 'isPrivate'],
+          },
+          {
+            model: db.Project,
+            as: 'userSet',
+            required: false,
+            attributes: ['id', 'projectname', 'language', 'description', 'createdAt', 'isPrivate'],
+          },
+        ],
       });
-  } else {
+      return res.status(200).json(usr);
+    }
+
     // only get the public information of the requested user
-    db.User.findAll({
+    const usr = await db.User.findAll({
       where: { username: requestedUser },
       attributes: ['username', 'emailPublic', 'name', 'url', 'location', 'institution'],
       include: [
@@ -728,20 +698,13 @@ const getUserProjects = function (req, res) {
           attributes: ['id', 'projectname', 'language', 'description', 'createdAt', 'isPrivate'],
         },
       ],
-    })
-      .then(function (usr) {
-        if (usr.length > 0) {
-          //console.log('Server sends: \n' + JSON.stringify(usr[0], null, 4));
-          res.status(200).json(usr[0]);
-        } else {
-          //console.log('User does not exist.')
-          res.status(440).json({ msg: 'The requested user does not exist' });
-        }
-      })
-      .catch(function (err) {
-        console.log("Error retrieving user's project data: " + err);
-        res.status(500).json({ message: 'Error while fetching user projects.' });
-      });
+    });
+
+    if (usr.length === 0) return res.status(404).json({ msg: 'The requested user does not exist' });
+    res.status(200).json(usr[0]);
+  } catch (err) {
+    console.log("Error retrieving user's project data: " + err);
+    res.status(500).json({ message: 'Error while fetching user projects.' });
   }
 };
 
@@ -1637,7 +1600,6 @@ module.exports = {
   isAuthorizedOwner,
   getAllProjects,
   getProjectSettings,
-  getProjectSummary,
   getFullProject,
   getLimitedProject,
   getSampleSolution,

@@ -103,13 +103,6 @@ module.exports = function(app) {
   app.post('/api/projects/:projectId', mw.isPublicProject, projectCtrl.runLimitedActionOnProject);
 
 
-  /** Routes for the summary of a project */
-
-  // to a the summary of a project, the project must be public, or the current user must be owner or user of the project (then it can be private)
-  app.get('/api/projects/:projectId/summary', mw.isValidProjectId, mw.isAuth, mw.isOwnerOrUserElseNextRoute, projectCtrl.getProjectSummary);
-  app.get('/api/projects/:projectId/summary', mw.isPublicProject, projectCtrl.getProjectSummary);
-
-
   /** Routes  used when an LTI Tool Consumer wants to access a project */
 
   // route where the Tool Consumer posts the basic LTI data
