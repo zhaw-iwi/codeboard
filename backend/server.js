@@ -15,10 +15,10 @@ const mongoose = require('mongoose');
 const passport = require('passport');
 const httpProxy = require('http-proxy');
 const url = require('url');
-const config = require('./lib/config/config.js');
 
 // Set default node environment to development
 const env = (process.env.NODE_ENV = process.env.NODE_ENV || 'development');
+const config = require('./lib/config/config.js');
 
 // get an express instance
 var app = express();
