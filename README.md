@@ -13,28 +13,24 @@ Clone the repository to your server
 git clone https://github.com/zhaw-iwi/codeboard.git
 ```
 
-Change into the codeboard folder and install all dependencies
+The repository has two parts, each with its own `package.json`:
+
+* `backend/`: Express server (API, LTI, proxy to Mantra)
+* `frontend/`: Vue app (Vite, Vuetify)
+
+Install the dependencies of both
 ```
-cd codeboard
-
-# Install all server dependencies
-npm install 
-
-# Make sure to have Bower installed
-sudo npm install -g bower
-
-# Install all client dependencies
-bower install
+cd codeboard/backend && npm install
+cd ../frontend && npm install
 ```
 
-codeboard uses Grunt to automate various tasks. Make sure to have the Grunt-CLI installed
-```
-sudo npm install -g grunt-cli 
-```
+`app/` contains the old AngularJS frontend. It is only kept for side-by-side comparison during the rewrite and will be removed.
+To use it locally, run `bower install` in the repository root once; the backend serves it in development mode.
+
 ### Requirements
 codeboard requires NodeJS, MySQL, MongoDB.
 
-* Nodejs: tested with version 18.18.0
+* Nodejs: 20.19 or newer (needed by Vite)
 * MongoDB: tested with version 5.7.0
 
 ### Preparing the server
@@ -65,34 +61,41 @@ We also need to install MongoDB. Follow the instructions [here](https://www.digi
 codeboard requires a number of settings, like database names, passwords, etc.
 All those configurations must be set in the following files
 ```
-lib/config/env/all.js
-lib/config/env/development.js
-lib/config/env/production.js
-lib/config/env/test.js
+backend/lib/config/env/all.js
+backend/lib/config/env/development.js
+backend/lib/config/env/production.js
+backend/lib/config/env/test.js
 ```
+
+Secrets are read from environment variables (e.g. `DB_PASSWORD`, `SESSION_SECRET`, `OPENAI_API_KEY`).
 
 <!-- RUN AND TEST -->
 ## Run and Test
-Use the following command to run codeboard (in development mode)
+Run codeboard in development mode
 ```
-grunt serve
+# backend on http://localhost:3000 (also serves the old Angular app)
+cd backend && npm start
+
+# frontend on http://localhost:5173 (proxies /api etc. to the backend)
+cd frontend && npm run dev
 ```
 
-Build an optimize version for production deployment
+Test the backend
 ```
-# Will create a folder "dist"
-# Deploy from dist using command: NODE_ENV=production node server.js
-grunt build 
+cd backend && npm test
 ```
 
-Test codeboard
+<!-- DEPLOYMENT -->
+## Deployment
+The app is built on the server; pm2 runs `backend/server.js` with `NODE_ENV=production`.
 ```
-# run client-side tests
-grunt test:client
+git pull
+cd backend && npm ci
+cd ../frontend && npm ci && npm run build
+pm2 reload <app>
+```
 
-# run server-side tests
-grunt test:server
-```
+Images uploaded by project owners are stored in `backend/public/images/projects` (not in git).
 
 <!-- IMPLEMENTATION -->
 ## Implementation
