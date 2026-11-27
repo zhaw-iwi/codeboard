@@ -45,6 +45,7 @@ if (env === 'production') {
   var compression = require('compression');
 
   app.use(compression());
+  app.use(express.static(path.join(config.root, 'frontend/dist')));
   app.use(express.static(path.join(config.root, 'public')));
   app.set('views', config.root + '/views'); // where to find the templates (partials and index)
 }

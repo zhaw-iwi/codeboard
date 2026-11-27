@@ -18,7 +18,7 @@
   "scripts": {
     "start": "node server.js",
     "startDev": "grunt serve",
-    "build": "grunt build",
+    "build": "npm --prefix frontend ci && npm --prefix frontend run build",
     "testClient": "grunt test:client",
     "testServer": "grunt test:server"
   },
