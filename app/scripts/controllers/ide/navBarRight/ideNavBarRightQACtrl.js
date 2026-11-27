@@ -36,7 +36,7 @@ angular
       ChatSrv,
       UserSrv,
       AISrv,
-      UITexts
+      UITexts,
     ) {
       // scope variables
       $scope.newestQAChatLines = [];
@@ -225,7 +225,7 @@ angular
             'Hilfe angefragt',
             'help',
             reference,
-            helpRequest.id
+            helpRequest.id,
           );
 
           addChatBoxToList(aChatLine);
@@ -273,7 +273,7 @@ angular
             noteStudent,
             'Hilfe angefragt (chatbot)',
             'helpChatbot',
-            subjectId
+            subjectId,
           );
           chatIds.push(chatLineStud.id);
           addChatBoxToList(chatLineStud);
@@ -287,7 +287,7 @@ angular
             'helpChatbotAnswer',
             subjectId,
             null,
-            'Roby'
+            'Roby',
           );
           chatIds.push(chatLineBot.id);
           addChatBoxToList(chatLineBot);
@@ -438,6 +438,8 @@ angular
           if (history.data.length > 0) {
             // filter all the chatLines that are relevant for the Q&A tab
             // (we need all those checks because chatLines types where different in earlier versions)
+
+            // to do: parse json for type card otherwise condition is automatically false
             const data = history.data.filter(
               (chatLine) =>
                 chatLine.type === 'helpRequest' ||
@@ -445,7 +447,7 @@ angular
                 chatLine.type === 'helpChatbot' ||
                 chatLine.type === 'helpChatbotAnswer' ||
                 chatLine.type === 'html' || // old type for help requests
-                (chatLine.type === 'card' && chatLine.message.cardType === 'help') // old type for help requests
+                (chatLine.type === 'card' && chatLine.message.cardType === 'help'), // old type for help requests
             );
 
             // add all chatlines to the chatbox list
@@ -453,12 +455,12 @@ angular
               data.forEach((chatLine) => {
                 addChatBoxToList(chatLine);
               });
-            }
 
-            // after the chatboxes are preapred, display the newest chatboxes
-            $timeout(() => {
-              displayNewestChatLines();
-            });
+              // after the chatboxes are preapred, display the newest chatboxes
+              $timeout(() => {
+                displayNewestChatLines();
+              });
+            }
           }
 
           // check if the req limit is reached to disable the ai qa button
