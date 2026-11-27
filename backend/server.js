@@ -21,22 +21,6 @@ const env = process.env.NODE_ENV;
 // get an express instance
 var app = express();
 
-if (env === 'development') {
-  // Disable caching of scripts for easier testing
-  app.use(function noCache(req, res, next) {
-    if (req.url.indexOf('/scripts/') === 0) {
-      res.header('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.header('Pragma', 'no-cache');
-      res.header('Expires', 0);
-    }
-    next();
-  });
-
-  // Old Angular app
-  app.use(express.static(path.join(config.root, '../app')));
-  app.set('views', path.join(config.root, '../app/views'));
-}
-
 if (env === 'production') {
   var compression = require('compression');
 
@@ -70,9 +54,6 @@ if (proxyMantra) {
 
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
-
-app.engine('html', require('ejs').renderFile);
-app.set('view engine', 'html');
 
 // set configuration for settings
 if (env === 'test') {

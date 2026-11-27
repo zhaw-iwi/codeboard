@@ -24,8 +24,7 @@ cd codeboard/backend && npm install
 cd ../frontend && npm install
 ```
 
-`app/` contains the old AngularJS frontend. It is only kept for side-by-side comparison during the rewrite and will be removed.
-To use it locally, run `bower install` in the repository root once; the backend serves it in development mode.
+`app/` contains the old AngularJS frontend. It is only kept as reference during the rewrite and will be removed.
 
 ### Requirements
 codeboard requires NodeJS, MySQL, MongoDB.
@@ -71,7 +70,7 @@ The defaults are in `backend/lib/config/config.js`.
 ## Run and Test
 Run codeboard in development mode
 ```
-# backend on http://localhost:3000 (also serves the old Angular app)
+# backend on http://localhost:3000
 cd backend && npm start
 
 # frontend on http://localhost:5173 (proxies /api etc. to the backend)

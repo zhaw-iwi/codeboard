@@ -6,7 +6,6 @@
     "test/server/02_testProjectExplore.js",
     "test/server/03_testProjectAccess.js",
     "test/server/04_testUserAdmin.js",
-    "test/server/06_testPartials.js",
     "test/server/services/test_projectSrv.js",
     "test/server/services/test_testingSrv.js"
   ]

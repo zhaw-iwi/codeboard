@@ -209,7 +209,6 @@ module.exports = function(app) {
   });
 
 
-  // All other routes to use Angular routing in app/scripts/app.js
-  app.get('/partials/*splat', index.partials);
+  // All other routes use the Vue router
   app.get('/{*splat}', index.index);
 };
