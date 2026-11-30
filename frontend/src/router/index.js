@@ -1,8 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
-// Placeholder for unported pages
-const Placeholder = () => import('@/views/PlaceholderView.vue');
+const IdeView = () => import('@/views/IdeView.vue');
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -81,11 +80,11 @@ const router = createRouter({
     },
 
     // IDE
-    { name: 'Ide', path: '/projects/:projectId', component: Placeholder, meta: { lti: true } },
-    { name: 'CourseIde', path: '/courses/:courseId/projects/:projectId', component: Placeholder, meta: { lti: true } },
-    { name: 'IdeHelpRequest', path: '/projects/:projectId/helprequests/:helpRequestId', component: Placeholder },
-    { name: 'IdeSubmission', path: '/projects/:projectId/submissions/:submissionId', component: Placeholder },
-    { name: 'IdeUserProject', path: '/projects/:projectId/userprojects/:userprojectId', component: Placeholder },
+    { name: 'Ide', path: '/projects/:projectId', component: IdeView, meta: { lti: true } },
+    { name: 'CourseIde', path: '/courses/:courseId/projects/:projectId', component: IdeView, meta: { lti: true } },
+    { name: 'IdeHelpRequest', path: '/projects/:projectId/helprequests/:helpRequestId', component: IdeView },
+    { name: 'IdeSubmission', path: '/projects/:projectId/submissions/:submissionId', component: IdeView },
+    { name: 'IdeUserProject', path: '/projects/:projectId/userprojects/:userprojectId', component: IdeView },
 
     { path: '/:pathMatch(.*)*', redirect: '/404' },
   ],
