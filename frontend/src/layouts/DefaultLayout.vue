@@ -32,7 +32,7 @@ const logout = async () => {
     </v-app-bar-title>
 
     <template #append>
-      <template v-if="authStore.user?.role === 'user'">
+      <template v-if="authStore.isRegisteredUser">
         <v-btn v-for="link in links" :key="link.title" :to="link.to" variant="text" exact>{{ link.title }}</v-btn>
       </template>
       <v-btn v-if="authStore.isAuthenticated" variant="text" @click="logout">Sign out</v-btn>

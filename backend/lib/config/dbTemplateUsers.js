@@ -36,25 +36,18 @@ let addUserRoby = function () {
 /**
  * Create default admin user
  */
-let addUserAdmin = function () {
-  return new Promise(function (resolve, reject) {
-    if (!config.admin.email || !config.admin.password) return resolve();
+let addUserAdmin = async function () {
+  if (!config.admin.email || !config.admin.password) return;
 
-    db.User.findOne({
-      where: { username: 'admin' },
-    }).then(function (user) {
-      if (user === null) {
-        db.User.create({
-          username: 'admin',
-          email: config.admin.email,
-          role: 'user',
-          password: config.admin.password,
-        }).then(function (user) {
-          resolve();
-        });
-      }
+  const user = await db.User.findOne({ where: { username: 'admin' } });
+  if (user === null) {
+    await db.User.create({
+      username: 'admin',
+      email: config.admin.email,
+      role: 'admin',
+      password: config.admin.password,
     });
-  });
+  }
 };
 
 /**

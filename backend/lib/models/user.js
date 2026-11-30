@@ -17,7 +17,7 @@ module.exports = function (sequelize, DataTypes) {
       },
       role: {
         type: DataTypes.STRING,
-        default: 'user', // "ltiUser", "admin" ...
+        defaultValue: 'user', // "user", "admin", "ltiUser", "bot"
       },
       email: {
         type: DataTypes.STRING,

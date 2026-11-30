@@ -25,7 +25,7 @@ const login = async () => {
   try {
     await authStore.login(username.value, password.value);
 
-    if (authStore.user?.role === 'user') {
+    if (authStore.isRegisteredUser) {
       router.push(route.query.redirect || { name: 'UserProjects', params: { username: authStore.user.username } });
     }
   } catch (error) {

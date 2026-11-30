@@ -146,8 +146,7 @@ var isValidProjectIdAndUserprojectIdCombo = function (req, res, next) {
  * Assumes: user is authenticated
  */
 const isAdmin = function (req, res, next) {
-  const admins = ['admin', 'javakurs'];
-  if (admins.includes(req.user.username)) {
+  if (req.user.role === 'admin') {
     return next();
   }
   return res.status(403).send({ statusCode: 403, msg: 'You are not allowed to access this resource.' });

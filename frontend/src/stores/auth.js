@@ -5,6 +5,7 @@ import api from '@/config/axios';
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null);
   const isAuthenticated = computed(() => user.value !== null);
+  const isRegisteredUser = computed(() => ['user', 'admin'].includes(user.value?.role));
 
   const fetchCurrentUser = async () => {
     try {
@@ -31,6 +32,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     isAuthenticated,
+    isRegisteredUser,
     fetchCurrentUser,
     login,
     logout,
