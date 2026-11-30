@@ -46,7 +46,7 @@ module.exports = function(app) {
 
   /** Routes related to courses **/
 
-  app.post('/api/courses', mw.isAuth, courseCtrl.createCourseForUser);
+  app.post('/api/courses', mw.isAuth, mw.isRegisteredUser, courseCtrl.createCourseForUser);
   app.get('/api/courses/:courseId', mw.isAuth, mw.isValidCourseId, courseCtrl.getCourse);
   app.get('/api/courses/:courseId/projects', mw.isValidCourseId, mw.isAuth, mw.isCourseOwner, courseCtrl.getCourseProjects);
   app.get('/api/users/:username/courses/owner', mw.isAuth, mw.isSelf, courseCtrl.getUserCourses);

@@ -9,69 +9,46 @@
  */
 
 const db = require('../models');
-const logSrv = require('../services/logSrv.js');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
-const { check, validationResult } = require('express-validator');
-const util = require('util');
 const courseSrv = require('../services/courseSrv');
 const Sequelize = require('sequelize');
 const Op = Sequelize.Op;
 
 /**
+ * Returns an error message if the course name or context ID is invalid
+ */
+const validateCourse = function (body) {
+  if (typeof body?.coursename !== 'string' || !body.coursename.trim()) return 'Course name is required.';
+  if (!String(body.contextId ?? '').trim()) return 'Context ID is required.';
+  return null;
+};
+
+/**
  * Creates a new course for the authenticated user.
  * Assumes: user is authenticated
  */
-const createCourseForUser = function (req, res) {
-  // create tmp project
-  let tmpCourse = {
-    coursename: req.body.coursename,
-    description: req.body.description || '',
-    username: req.user.username,
-    contextId: req.body.contextId,
-  };
+const createCourseForUser = async function (req, res) {
+  const error = validateCourse(req.body);
+  if (error) return res.status(400).json({ message: error });
 
-  // create new course
-  return db.Course.create(tmpCourse)
-    .then(function (course) {
-      // create array for all promises used for defining course relations
-      let courseRelations = [];
-
-      // todo define course files here, if we need them in the future
-
-      // add owner set
-      courseRelations.push(
-        db.User.findOne({ where: { username: tmpCourse.username } }).then(function (user) {
-          course.setCourseOwnerSet([user]);
-        }),
-      );
-
-      // promise all and return course id
-      return Promise.all(courseRelations).then(function () {
-        return course.id;
-      });
-    })
-
-    .then(function (courseId) {
-      return courseSrv.addOrUpdateCourseOptions(courseId, req.body.courseOptions);
-    })
-
-    .then(function (courseId) {
-      if (courseId !== -1) {
-        logSrv.addPageLog(logSrv.events.createProjectEvent(req, courseId));
-        res.status(201).json({ message: 'Successfully created course.', id: courseId });
-      } else {
-        logSrv.addPageLog(logSrv.events.failedCreateProjectEvent(req));
-        res.sendStatus(500);
-      }
-    })
-    .catch(function (error) {
-      if (error.name === 'SequelizeUniqueConstraintError') {
-        res.status(500).json({ message: 'Duplicate entry for context ID' });
-      } else {
-        res.sendStatus(500);
-      }
+  try {
+    const course = await db.Course.create({
+      coursename: req.body.coursename.trim(),
+      description: req.body.description || '',
+      contextId: String(req.body.contextId).trim(),
     });
+    await course.setCourseOwnerSet([req.user.id]);
+    await courseSrv.saveDisabledActions(course.id, req.body.courseOptions?.userDisabledActions);
+
+    res.status(201).json({ message: 'Successfully created course.', id: course.id });
+  } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({ message: 'Context ID already in use.' });
+    }
+    console.log('Error while creating course: ', { error: err.message });
+    res.status(500).json({ message: 'Error while creating the course.' });
+  }
 };
 
 /**
@@ -109,6 +86,7 @@ const getCourseProjects = async function (req, res) {
           model: db.Project,
           as: 'projectSet',
           required: false,
+          attributes: ['id', 'projectname', 'language', 'description', 'createdAt', 'isPrivate'],
           include: [{ model: db.User, as: 'ownerSet', attributes: ['username'] }],
         },
       ],
@@ -326,74 +304,55 @@ const getCourseProjectUserProjects = function (req, res) {
  * Returns the data that is relevant for the settings of a project.
  * Assumes: user is authenticated, user is project owner
  */
-const getCourseSettings = function (req, res) {
-  var courseId = req.params.courseId;
-
-  db.Course.findOne({
-    where: { id: courseId },
-    attributes: ['id', 'coursename', 'description', 'contextId'],
-    include: [
-      { model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] },
-      { model: db.Project, as: 'projectSet', attributes: ['id', 'projectname'] },
-    ],
-  })
-    .then((course) => {
-      logSrv.addPageLog(logSrv.events.accessProjectProfileEvent(req));
-      res.status(200).json(course);
-    })
-    .catch((err) => {
-      res.sendStatus(500);
+const getCourseSettings = async function (req, res) {
+  try {
+    const course = await db.Course.findOne({
+      where: { id: req.params.courseId },
+      attributes: ['id', 'coursename', 'description', 'contextId'],
+      include: [
+        { model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] },
+        { model: db.Project, as: 'projectSet', attributes: ['id', 'projectname'] },
+      ],
     });
+    res.status(200).json(course);
+  } catch (err) {
+    console.log('Error while loading course settings: ', { error: err.message });
+    res.sendStatus(500);
+  }
 };
 
 /**
- * Function to update the settings of a project.
- * Requires: user is authenticated, user is project owner.
+ * Function to update the settings of a course.
+ * Requires: user is authenticated, user is course owner.
  */
-const putCourseSettings = function (req, res) {
-  const { check, validationResult } = require('express-validator');
+const putCourseSettings = async function (req, res) {
+  const error = validateCourse(req.body);
+  if (error) return res.status(400).json({ message: error });
 
-  // first we validate the req
-  check('coursename').not().isEmpty();
-  check('contextId').not().isEmpty();
+  const projectIds = (Array.isArray(req.body.projectIds) ? req.body.projectIds : [])
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0);
 
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    res.send(400, 'There have been validation errors: ' + util.inspect(errors));
-  }
-  // get the projectId
-  var courseId = req.params.courseId;
-
-  // find and update the project
-  db.Course.findByPk(courseId)
-    .then(function (course) {
-      course.coursename = req.body.coursename;
-      course.description = req.body.description;
-      course.contextId = req.body.contextId;
-      return course.save();
-    })
-    .then(function (course) {
-      courseSrv.addOrUpdateCourseOptions(courseId, req.body.courseOptions);
-      return course;
-    })
-    .then(function (course) {
-      return db.Project.findAll({
-        where: { id: { [Op.in]: req.body.projectIds } },
-      })
-        .then((projects) => course.setProjectSet(projects))
-        .then(() => course.getProjectSet());
-    })
-    .then(function (projects) {
-      res.status(200).json({ msg: 'Course settings updated', projectIds: projects.map((project) => project.id) });
-    })
-
-    .catch(function (error) {
-      if (error.name === 'SequelizeUniqueConstraintError') {
-        res.status(500).json({ message: 'Duplicate entry for context ID' });
-      } else {
-        res.sendStatus(500);
-      }
+  try {
+    const course = await db.Course.findByPk(req.params.courseId);
+    await course.update({
+      coursename: req.body.coursename.trim(),
+      description: req.body.description || '',
+      contextId: String(req.body.contextId).trim(),
     });
+    await courseSrv.saveDisabledActions(course.id, req.body.courseOptions?.userDisabledActions);
+
+    const projects = await db.Project.findAll({ where: { id: { [Op.in]: projectIds } }, attributes: ['id'] });
+    await course.setProjectSet(projects);
+
+    res.status(200).json({ msg: 'Course settings updated', projectIds: projects.map((project) => project.id) });
+  } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({ message: 'Context ID already in use.' });
+    }
+    console.log('Error while updating course settings: ', { error: err.message });
+    res.status(500).json({ message: 'Error while updating the course settings.' });
+  }
 };
 
 /**

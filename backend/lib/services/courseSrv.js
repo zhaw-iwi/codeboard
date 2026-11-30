@@ -74,49 +74,21 @@ let getCourseById = function(courseId, attributes = ['id', 'coursename']) {
 
 
 /**
- * Adds or updates the given course options
+ * Stores the IDE actions that are disabled for users of a course
  * @param courseId
- * @param courseOptions
+ * @param value action names separated by "|"
  */
-let addOrUpdateCourseOptions = function (courseId, courseOptions) {
-    if(courseOptions) {
-        for (const key in courseOptions) {
-            const optionValue = courseOptions[key];
-            db.CourseOption.findOne({
-                where: { courseId: courseId, option: key }
-            })
-            .then(function (courseOption) {
-                var option = {
-                    option: key,
-                    value: optionValue,
-                    courseId: courseId
-                };
-                return courseOption ? courseOption.update(option) : db.CourseOption.create(option);
-            });
-        }
-    }
-};
-
-
-let assignProjectsToCourse = function(courseId, projectIds) {
-
-    db.Course.findOne({
-        where: { courseId: courseId }
-    })
-        .then(function (courseOption) {
-            var option = {
-                option: key,
-                value: optionValue,
-                courseId: courseId
-            };
-            return courseOption ? courseOption.update(option) : db.CourseOption.create(option);
-        });
-
+let saveDisabledActions = async function (courseId, value) {
+    if (typeof value !== 'string') return;
+    const [option] = await db.CourseOption.findOrCreate({
+        where: { courseId: courseId, option: 'userDisabledActions' },
+        defaults: { value: value }
+    });
+    await option.update({ value: value });
 };
 
 
 exports.isCourseOwner = isCourseOwner;
 exports.isProjectInCourse = isProjectInCourse;
 exports.getCourseById = getCourseById;
-exports.addOrUpdateCourseOptions = addOrUpdateCourseOptions;
-exports.assignProjectsToCourse = assignProjectsToCourse;
+exports.saveDisabledActions = saveDisabledActions;
