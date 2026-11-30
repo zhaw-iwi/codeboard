@@ -20,6 +20,8 @@ const imageTypes = {
 };
 const maxFileSize = 5 * 1024 * 1024;
 
+fs.mkdirSync(path.join(config.root, config.envFolder, 'images/projects'), { recursive: true });
+
 /**
  * Stores one uploaded image and returns its result for the client
  */
