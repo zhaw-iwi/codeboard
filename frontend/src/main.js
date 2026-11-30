@@ -20,6 +20,8 @@ const vuetify = createVuetify({
     VAutocomplete: { variant: 'outlined', density: 'compact' },
     VCombobox: { variant: 'outlined', density: 'compact' },
     VFileInput: { variant: 'outlined', density: 'compact' },
+    VDateInput: { variant: 'outlined', density: 'compact' },
+    VNumberInput: { variant: 'outlined', density: 'compact' },
   },
 });
 

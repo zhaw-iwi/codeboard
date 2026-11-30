@@ -39,7 +39,7 @@ const router = createRouter({
               path: ':projectId/settings',
               component: () => import('@/views/ProjectSettingsView.vue'),
             },
-            { name: 'ProjectStats', path: ':projectId/stats', component: Placeholder },
+            { name: 'ProjectStats', path: ':projectId/stats', component: () => import('@/views/ProjectStatsView.vue') },
             {
               name: 'ProjectVersions',
               path: ':projectId/:versionType(userprojects|submissions|helprequests)',
