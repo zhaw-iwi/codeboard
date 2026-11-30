@@ -2,8 +2,9 @@
 import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import { EditorView, basicSetup } from 'codemirror';
 import { EditorState, Compartment } from '@codemirror/state';
-import { highlightWhitespace } from '@codemirror/view';
-import { undo, redo } from '@codemirror/commands';
+import { highlightWhitespace, keymap } from '@codemirror/view';
+import { undo, redo, indentWithTab } from '@codemirror/commands';
+import { acceptCompletion } from '@codemirror/autocomplete';
 import { useIdeStore } from '@/stores/ide';
 import { useEditorSettings } from '@/composables/useEditorSettings';
 import { themes, loadLanguage, javaCompletion } from '@/config/codemirror';
@@ -29,6 +30,8 @@ const readOnlyConfig = new Compartment();
 const layout = EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto' } });
 const hiddenGutters = EditorView.theme({ '.cm-gutters': { display: 'none' } });
 
+const tabKeys = keymap.of([{ key: 'Tab', run: acceptCompletion }, indentWithTab]);
+
 const settingsExtension = () => {
   const { theme, fontSize, showInvisibles, showGutter } = settings.value;
   return [
@@ -45,6 +48,7 @@ const createState = (file) =>
     extensions: [
       settingsConfig.of(settingsExtension()),
       basicSetup,
+      tabKeys,
       layout,
       javaCompletion,
       languageConfig.of([]),

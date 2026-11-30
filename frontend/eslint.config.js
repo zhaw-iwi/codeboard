@@ -26,6 +26,7 @@ export default defineConfig([
   {
     rules: {
       'vue/valid-v-slot': ['error', { allowModifiers: true }],
+      'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
 
