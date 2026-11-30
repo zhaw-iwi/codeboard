@@ -444,64 +444,53 @@ const createProjectForUser = async function (req, res) {
  * are not part of the request are treated as if they were deleted by the user and will be deleted from the database.
  * @param res a json response which is either 200 or 500
  */
-const putProject = function (req, res) {
+const putProject = async function (req, res) {
   // get the projectId
-  var projectId = req.params.projectId;
+  const projectId = req.params.projectId;
+  const files = Array.isArray(req.body.files) ? req.body.files : [];
 
-  // variable to keep a reference to the project beyond the callback scope
-  var project;
+  // the project can't be compiled or run without codeboard.json
+  if (!files.some((file) => file.path === 'Root' && file.filename === 'codeboard.json' && !file.isFolder)) {
+    return res.status(400).json({ message: 'The project must contain the file Root/codeboard.json.' });
+  }
+  if (!Number.isInteger(req.body.project?.lastUId)) {
+    return res.status(400).json({ message: 'The project must contain a lastUId.' });
+  }
 
-  // first we need to find out all the ids of the files that belong to project
-  db.Project.findOne({
-    where: { id: projectId },
-    include: [{ model: db.File, as: 'fileSet', attributes: ['id'] }],
-  })
-    .then(function (prj) {
-      // store a reference to the project
-      project = prj;
+  try {
+    // all or nothing, a failed query must not leave a half saved project
+    await db.sequelize.transaction(async (transaction) => {
+      // first we need to find out all the ids of the files that belong to project
+      const project = await db.Project.findOne({
+        where: { id: projectId },
+        include: [{ model: db.File, as: 'fileSet', attributes: ['id'] }],
+        transaction,
+      });
 
-      // get all the ids of the files associate with the project
-      var currentFileIds = [];
-      for (var i in prj.fileSet) currentFileIds.push(prj.fileSet[i].dataValues.id);
+      // files with 'id > 0' belong to a file in the db and should be updated, files with 'id < 0' are new
+      const filesToUpdate = files.filter((file) => file.id > 0);
+      const newFiles = files.filter((file) => file.id < 0);
 
-      // get the file ids that are send with the request and have 'id > 0', i.e. they are an update of a file in the db
-      var fileIdsInReq = [];
-      for (var i in req.body.files) if (req.body.files[i].id > 0) fileIdsInReq.push(req.body.files[i].id);
+      // delete the files that are missing from the request
+      const fileIdsToDelete = _.difference(
+        project.fileSet.map((file) => file.id),
+        filesToUpdate.map((file) => file.id),
+      );
+      await projectSrv.removeFilesFromProject(fileIdsToDelete, project, transaction);
 
-      // get the ids that need to be deleted from the database by getting the set of file ids that are missing from the request
-      var fileIdsToDelete = _.difference(currentFileIds, fileIdsInReq);
+      await projectSrv.updateExistingFiles(filesToUpdate, project, transaction);
+      await projectSrv.addNewFiles(newFiles, project, transaction);
 
-      // delete the files
-      return projectSrv.removeFilesFromProject(fileIdsToDelete, project);
-    })
-    .then(function () {
-      // the files that are part of the request and have 'id > 0', i.e. they belong to a file in the db and should be updated
-      var filesToUpdate = [];
-      for (var i in req.body.files) if (req.body.files[i].id > 0) filesToUpdate.push(req.body.files[i]);
-
-      // update the files that need to be updated
-      return projectSrv.updateExistingFiles(filesToUpdate, project);
-    })
-    .then(function () {
-      // the files that need to be newly created
-      var newFiles = [];
-      for (var i in req.body.files) if (req.body.files[i].id < 0) newFiles.push(req.body.files[i]);
-
-      // create the files that need to be created
-      return projectSrv.addNewFiles(newFiles, project);
-    })
-    .then(function () {
       // we need to update the lastUId that was send as part of the request
       project.lastUId = req.body.project.lastUId;
-      return project.save();
-    })
-    .then(function () {
-      res.status(200).json({ message: 'Project successfully updated.' });
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ message: 'Error while updating the project.' });
+      await project.save({ transaction });
     });
+
+    res.status(200).json({ message: 'Project successfully updated.' });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while updating the project.' });
+  }
 };
 
 /**

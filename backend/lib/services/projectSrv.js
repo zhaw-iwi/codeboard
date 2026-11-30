@@ -122,47 +122,24 @@ const isProjectUser = function (projectId, username) {
  * Add new files and associate them with a project.
  * @param fileArray an array of files where each file contains the data necessary for creating an new file
  * @param project the project to update
+ * @param transaction the transaction of the save
  * @returns a promise that resolves when all the new files have been created and added the project
  */
-const addNewFiles = function (fileArray, project) {
-  /* the promises is an array of promises */
-  var promises = [];
-
-  /* array to store references to the files we create */
-  var newFiles = [];
-
-  for (var i = 0; i < fileArray.length; i++) {
-    // create a new promise for the creation of the file
-    var x = new Promise(function (resolve, reject) {
-      db.File.create({
-        filename: fileArray[i].filename,
-        path: fileArray[i].path,
-        uniqueId: fileArray[i].uniqueId,
-        parentUId: fileArray[i].parentUId,
-        isFolder: fileArray[i].isFolder,
-        content: fileArray[i].content,
-        isHidden: fileArray[i].isHidden,
-        isStatic: fileArray[i].isStatic,
-      }).then(function (file) {
-        newFiles.push(file);
-        resolve(); // resolve the promise once we've stored a reference to the new file
-      });
-    });
-
-    promises.push(x); // store the promise
-  }
-
-  // only when all promises were resolved (i.e. we have created all the files and stored their ids) we continue
-  Promise.all(promises).then(function () {
-    // clear the promises array
-    promises = [];
-
-    for (var i = 0; i < newFiles.length; i++) {
-      promises.push(project.addFileSet(newFiles[i]));
-    }
-
-    return Promise.all(promises);
-  });
+const addNewFiles = function (fileArray, project, transaction) {
+  return db.File.bulkCreate(
+    fileArray.map((data) => ({
+      filename: data.filename,
+      path: data.path,
+      uniqueId: data.uniqueId,
+      parentUId: data.parentUId,
+      isFolder: data.isFolder,
+      content: data.content,
+      isHidden: data.isHidden,
+      isStatic: data.isStatic,
+      ProjectId: project.id,
+    })),
+    { transaction },
+  );
 };
 
 /**
@@ -170,16 +147,18 @@ const addNewFiles = function (fileArray, project) {
  * @param fileArray an array of files where each file contains the data necessary for updateing a file.
  * Each file must have an 'id' property that relates to the database id of the file that should be updated.
  * @param project the project to update
+ * @param transaction the transaction of the save
  * @returns a promise that resolves when all the files have been updated
  */
-const updateExistingFiles = function (fileArray, project) {
-  return Promise.all(
-    fileArray.map(async (data) => {
-      // Only files of this project
-      const file = await db.File.findOne({ where: { id: data.id, ProjectId: project.id } });
-      if (!file) return;
+const updateExistingFiles = async function (fileArray, project, transaction) {
+  // one after another, a failed query must not leave others running in a rolled back transaction
+  for (const data of fileArray) {
+    // Only files of this project
+    const file = await db.File.findOne({ where: { id: data.id, ProjectId: project.id }, transaction });
+    if (!file) continue;
 
-      await file.update({
+    await file.update(
+      {
         filename: data.filename,
         path: data.path,
         uniqueId: data.uniqueId,
@@ -188,20 +167,22 @@ const updateExistingFiles = function (fileArray, project) {
         content: data.content,
         isHidden: data.isHidden,
         isStatic: data.isStatic,
-      });
-    }),
-  );
+      },
+      { transaction },
+    );
+  }
 };
 
 /**
  * Deletes files from a project.
  * @param fileIdsToDelete an array with the ids of the files that should be deleted
  * @param project the project to which the files belong
+ * @param transaction the transaction of the save
  * @returns {*|Promise} a promise that resolves once the files are deleted
  */
-const removeFilesFromProject = function (fileIdsToDelete, project) {
+const removeFilesFromProject = function (fileIdsToDelete, project, transaction) {
   // delete all the files that the user deleted
-  return db.File.destroy({ where: { id: fileIdsToDelete } });
+  return db.File.destroy({ where: { id: fileIdsToDelete }, transaction });
 };
 
 /**
