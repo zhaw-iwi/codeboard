@@ -21,8 +21,12 @@ const router = createRouter({
             { name: 'UserProjects', path: '', component: () => import('@/views/UserProjectsView.vue') },
             { name: 'UserOverview', path: 'overview', component: () => import('@/views/UserOverviewView.vue') },
             { name: 'UserCourses', path: 'courses', component: () => import('@/views/UserCoursesView.vue') },
-            { name: 'UserCourseProjects', path: 'courses/:courseId/projects', component: () => import('@/views/UserCourseProjectsView.vue') },
-            { name: 'UserImages', path: 'images', component: Placeholder },
+            {
+              name: 'UserCourseProjects',
+              path: 'courses/:courseId/projects',
+              component: () => import('@/views/UserCourseProjectsView.vue'),
+            },
+            { name: 'UserImages', path: 'images', component: () => import('@/views/UserImagesView.vue') },
           ],
         },
 
@@ -33,7 +37,11 @@ const router = createRouter({
             { name: 'ProjectNew', path: 'new', component: Placeholder },
             { name: 'ProjectSettings', path: ':projectId/settings', component: Placeholder },
             { name: 'ProjectStats', path: ':projectId/stats', component: Placeholder },
-            { name: 'ProjectVersions', path: ':projectId/:versionType(userprojects|submissions|helprequests)', component: Placeholder },
+            {
+              name: 'ProjectVersions',
+              path: ':projectId/:versionType(userprojects|submissions|helprequests)',
+              component: Placeholder,
+            },
           ],
         },
 
@@ -43,13 +51,26 @@ const router = createRouter({
           children: [
             { name: 'CourseNew', path: 'new', component: Placeholder },
             { name: 'CourseSettings', path: ':courseId/settings', component: Placeholder },
-            { name: 'CourseVersions', path: ':courseId/:versionType(userprojects|submissions|helprequests)', component: Placeholder },
-            { name: 'CourseProjectVersions', path: ':courseId/projects/:projectId/:versionType(userprojects|submissions|helprequests)', component: Placeholder },
+            {
+              name: 'CourseVersions',
+              path: ':courseId/:versionType(userprojects|submissions|helprequests)',
+              component: Placeholder,
+            },
+            {
+              name: 'CourseProjectVersions',
+              path: ':courseId/projects/:projectId/:versionType(userprojects|submissions|helprequests)',
+              component: Placeholder,
+            },
           ],
         },
 
         { name: 'NotFound', path: '404', component: () => import('@/views/NotFoundView.vue'), meta: { public: true } },
-        { name: 'Unauthorized', path: '401', component: () => import('@/views/UnauthorizedView.vue'), meta: { public: true } },
+        {
+          name: 'Unauthorized',
+          path: '401',
+          component: () => import('@/views/UnauthorizedView.vue'),
+          meta: { public: true },
+        },
       ],
     },
 
