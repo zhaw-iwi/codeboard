@@ -50,7 +50,7 @@ let checkOutputRegex = function (output, regex, maxOutputLength = 2000) {
   // limiting the output size to 2000 characters
   if (output.length > maxOutputLength) {
     console.log(
-      `Output ${output.length} exceeds max output length of ${maxOutputLength} and will therefore not be checked with regex`
+      `Output ${output.length} exceeds max output length of ${maxOutputLength} and will therefore not be checked with regex`,
     );
     return false;
   }
@@ -158,65 +158,21 @@ let ioTestSingle = function (data) {
   data.action = data.language !== 'Java' ? 'compile' : 'run';
 
   // we need input as an array
-  data.input = typeof data.input === 'string' ? stringWithLineBreaksToArray(input) : input;
+  data.input = typeof input === 'string' ? stringWithLineBreaksToArray(input) : input;
 
   // run code and call io function. Return the result
-  return mantraSrv
-    .executeCommand(data)
-    .then(function (executionResult) {
-      testData.id = executionResult.id; // keep previous execution id
-      testData.output = executionResult.output;
-      testData.result = ioMatching(executionResult.output, testData.tests);
+  return mantraSrv.executeCommand(data).then(function (executionResult) {
+    testData.id = executionResult.id; // keep previous execution id
+    testData.output = executionResult.output;
+    testData.result = ioMatching(executionResult.output, testData.tests);
 
-      if (testData.result) {
-        testData.status = testData.result.pass ? 'success' : 'fail';
-      } else {
-        testData.status = 'ignored';
-      }
-      return testData;
-    })
-    .catch(function (err) {
-      console.log(err);
-    });
-};
-
-/**
- * Input Output Matching (not tested yet -> use ioTestSingle)
- * @param data {object} contains the files and a property "language"
- * @returns {*|Promise} a bluebird promise
- */
-let ioTestArray = function (data = []) {
-  // get the test data
-  let testData = data.testData;
-
-  // the new Mantra needs to know that we don't want a WS stream
-  data.stream = false;
-
-  // set data.action to run
-  data.action = data.language !== 'Java' ? 'compile' : 'run';
-
-  // do io-test asynchronously one after another
-  return testData
-    .reduce((promiseChain, test) => {
-      // Note, Promise.resolve() resolve is our initial value
-      return promiseChain.then(function () {
-        // set input for this run
-        data.input =
-          typeof data.input === 'string' ? stringWithLineBreaksToArray(data.testData.input) : data.testData.input;
-
-        // run code and call io function. Return the result
-        return mantraSrv.executeCommand(data).then(function (executionResult) {
-          test.id = executionResult.id; // keep previous execution id
-          test.result = ioMatching(executionResult.output, test.tests, test.input);
-          test.output = executionResult.output;
-          test.status = test.result.pass ? 'success' : 'fail';
-          return test;
-        });
-      });
-    }, Promise.resolve())
-    .then(function () {
-      return testData;
-    });
+    if (testData.result) {
+      testData.status = testData.result.pass ? 'success' : 'fail';
+    } else {
+      testData.status = 'ignored';
+    }
+    return testData;
+  });
 };
 
 /**
@@ -258,7 +214,7 @@ let compileTest = function (data) {
             data.courseId,
             filesInDefaultFormat,
             compResult.output,
-            compilationOutputSeparation(compResult.output)
+            compilationOutputSeparation(compResult.output),
           )
           .then(function (compilationError) {
             // add compilationErrorId in order to make message rating
@@ -336,8 +292,8 @@ let getTests = function (data) {
             stopOnFailure: false,
             id: '',
           },
-          ioTest
-        )
+          ioTest,
+        ),
       );
     });
   }
@@ -354,11 +310,6 @@ let getTests = function (data) {
  * @returns {*}
  */
 let ioTesting = function (data, testSet, lastCompilationId = 0) {
-  if (languageSrv.isDynamicLanguage(data.language) && lastCompilationId === 0) {
-    const error = new Error('Error reading the tests!');
-    Promise.reject(error);
-  }
-
   // do io-test asynchronously one after another
   let i = 0;
   let appropriateTests = [];
@@ -403,9 +354,6 @@ let ioTesting = function (data, testSet, lastCompilationId = 0) {
     .then(function () {
       // return all tests
       return appropriateTests;
-    })
-    .catch(function (error) {
-      console.log(error);
     });
 };
 
@@ -418,7 +366,7 @@ let ioTesting = function (data, testSet, lastCompilationId = 0) {
 let ioTestingForDynamicLanguages = function (data, testSet) {
   return ioTesting(data, testSet).then(function (testResult) {
     return {
-      testing: testResult,
+      ioTests: testResult,
     };
   });
 };

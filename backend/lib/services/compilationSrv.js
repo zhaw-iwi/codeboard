@@ -137,7 +137,7 @@ const compilerErrorDefault = function (data) {
           data._data.userId,
           data._data.courseId,
           data._data.filesInDefaultFormat,
-          data._aCompilationError.output
+          data._aCompilationError.output,
         ).then((compilationError) => {
           data._aCompilationError.compilationErrorId = compilationError.id;
           return data._aCompilationError;
@@ -219,7 +219,7 @@ const rateCompilationErrorMessage = function (compilationErrorId, rating) {
     },
     {
       where: { id: compilationErrorId },
-    }
+    },
   );
 };
 
@@ -233,8 +233,10 @@ const compile = function (data) {
   return mantraSrv.compile(data).then(function (compResult) {
     // this condition is only true for tests (test-button) with compilation errors
     if (compResult.compilationError && data.stream === false) {
+      // without the help message, the compilation result is still valid
       return onCompilationError(compResult, data).catch(function (err) {
         console.log(err);
+        return compResult;
       });
     }
     return compResult;
