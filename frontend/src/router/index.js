@@ -52,8 +52,11 @@ const router = createRouter({
         {
           path: 'courses',
           children: [
-            { name: 'CourseNew', path: 'new', component: Placeholder },
-            { name: 'CourseSettings', path: ':courseId/settings', component: Placeholder },
+            {
+              name: 'CourseSettings',
+              path: ':courseId/settings',
+              component: () => import('@/views/CourseSettingsView.vue'),
+            },
             {
               name: 'CourseVersions',
               path: ':courseId/:versionType(userprojects|submissions|helprequests)',

@@ -4,11 +4,13 @@ import { useRoute, useRouter } from 'vue-router';
 import api from '@/config/axios';
 import { useListFilter } from '@/composables/useListFilter';
 import ListFilterBar from '@/components/ListFilterBar.vue';
+import NewCourseDialog from '@/components/NewCourseDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
 
 const user = ref(null);
+const newCourseDialog = ref(false);
 const { search, sortBy, filtered: filteredCourses } = useListFilter(() => user.value?.courseOwnerSet, 'coursename');
 
 const courseActions = [
@@ -38,12 +40,18 @@ watch(() => route.params.username, loadCourses, { immediate: true });
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
       <h1 class="text-h4">Own courses</h1>
       <v-spacer />
-      <v-btn color="success" to="/courses/new" prepend-icon="mdi-plus">Create new course</v-btn>
+      <v-btn color="success" prepend-icon="mdi-plus" @click="newCourseDialog = true">Create new course</v-btn>
     </div>
 
     <ListFilterBar v-if="user.courseOwnerSet.length" v-model:search="search" v-model:sort-by="sortBy" />
 
-    <v-empty-state v-if="!user.courseOwnerSet.length" icon="mdi-school-outline" title="No courses found" />
+    <v-empty-state
+      v-if="!user.courseOwnerSet.length"
+      icon="mdi-school-outline"
+      title="No courses found"
+      action-text="Create new course"
+      @click:action="newCourseDialog = true"
+    />
     <v-empty-state v-else-if="!filteredCourses.length" icon="mdi-magnify" title="No courses match your search" />
 
     <!-- Course cards -->
@@ -85,6 +93,8 @@ watch(() => route.params.username, loadCourses, { immediate: true });
         </v-card>
       </v-col>
     </v-row>
+
+    <NewCourseDialog v-model="newCourseDialog" />
   </v-container>
 
   <v-progress-linear v-else indeterminate color="primary" />
