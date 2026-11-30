@@ -5,6 +5,7 @@ import api from '@/config/axios';
 import { languages } from '@/config/languages';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
+import BackButton from '@/components/BackButton.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -116,6 +117,7 @@ watch(() => route.params.projectId, loadSettings, { immediate: true });
   <v-container v-if="settings" max-width="900">
     <!-- Project settings -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
+      <BackButton :fallback="ownProjects" />
       <div>
         <h1 class="text-h4">Project settings</h1>
         <div class="text-medium-emphasis">#{{ route.params.projectId }} - {{ original.projectname }}</div>

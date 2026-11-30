@@ -5,12 +5,14 @@ import api from '@/config/axios';
 import { useListFilter } from '@/composables/useListFilter';
 import ListFilterBar from '@/components/ListFilterBar.vue';
 import ProjectCard from '@/components/ProjectCard.vue';
+import BackButton from '@/components/BackButton.vue';
 
 const route = useRoute();
 const router = useRouter();
 
 const course = ref(null);
 const { search, sortBy, filtered: filteredProjects } = useListFilter(() => course.value?.projectSet, 'projectname');
+const ownCourses = { name: 'UserCourses', params: { username: route.params.username } };
 
 const loadProjects = async () => {
   try {
@@ -28,6 +30,7 @@ watch(() => route.params.courseId, loadProjects, { immediate: true });
   <v-container v-if="course">
     <!-- Course projects -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
+      <BackButton :fallback="ownCourses" />
       <h1 class="text-h4">Projects in {{ course.coursename }}</h1>
     </div>
 

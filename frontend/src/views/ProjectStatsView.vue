@@ -2,11 +2,14 @@
 import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '@/config/axios';
+import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import LineChart from '@/components/LineChart.vue';
 import UserStatsTable from '@/components/UserStatsTable.vue';
+import BackButton from '@/components/BackButton.vue';
 
 const route = useRoute();
+const authStore = useAuthStore();
 const { trigger } = useSnackbar();
 
 const today = new Date();
@@ -24,6 +27,7 @@ const until = computed(() => period.value.at(-1));
 
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 const dayLabel = (date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const ownProjects = { name: 'UserProjects', params: { username: authStore.user.username } };
 
 // Counts per day, missing days as 0
 const countsPerDay = (rows) => {
@@ -104,6 +108,7 @@ watch([() => route.params.projectId, period], loadStats, { immediate: true });
   <v-container>
     <!-- Project statistics -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
+      <BackButton :fallback="ownProjects" />
       <div>
         <h1 class="text-h4">Project statistics</h1>
         <div class="text-medium-emphasis">#{{ route.params.projectId }}</div>

@@ -5,6 +5,7 @@ import api from '@/config/axios';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import DisabledActionsField from '@/components/DisabledActionsField.vue';
+import BackButton from '@/components/BackButton.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -108,6 +109,7 @@ watch(() => route.params.courseId, loadSettings, { immediate: true });
   <v-container v-if="settings" max-width="900">
     <!-- Course settings -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
+      <BackButton :fallback="ownCourses" />
       <div>
         <h1 class="text-h4">Course settings</h1>
         <div class="text-medium-emphasis">#{{ route.params.courseId }} - {{ original.coursename }}</div>
