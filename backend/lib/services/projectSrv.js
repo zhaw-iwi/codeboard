@@ -10,6 +10,7 @@
 'use strict';
 
 const db = require('../models');
+const { Op } = require('sequelize');
 const Promise = require('bluebird');
 
 /**
@@ -172,41 +173,24 @@ const addNewFiles = function (fileArray, project) {
  * @returns a promise that resolves when all the files have been updated
  */
 const updateExistingFiles = function (fileArray, project) {
-  /* the promises is an array of promises */
-  var promises = [];
+  return Promise.all(
+    fileArray.map(async (data) => {
+      // Only files of this project
+      const file = await db.File.findOne({ where: { id: data.id, ProjectId: project.id } });
+      if (!file) return;
 
-  /* array to store references to the files we create */
-  var newFiles = [];
-
-  var updateValues = {};
-  for (var i = 0; i < fileArray.length; i++) {
-    updateValues[fileArray[i].id] = fileArray[i];
-  }
-
-  for (var j = 0; j < fileArray.length; j++) {
-    var p = new Promise(function (resolve, reject) {
-      db.File.findByPk(fileArray[j].id)
-        .then(function (file) {
-          file.filename = updateValues[file.id].filename;
-          file.path = updateValues[file.id].path;
-          file.uniqueId = updateValues[file.id].uniqueId;
-          file.parentUId = updateValues[file.id].parentUId;
-          file.isFolder = updateValues[file.id].isFolder;
-          file.content = updateValues[file.id].content;
-          file.isHidden = updateValues[file.id].isHidden;
-          file.isStatic = updateValues[file.id].isStatic;
-
-          return file.save();
-        })
-        .then(function (file) {
-          resolve(); // resolve the promise
-        });
-    });
-
-    promises.push(p);
-  }
-
-  return Promise.all(promises);
+      await file.update({
+        filename: data.filename,
+        path: data.path,
+        uniqueId: data.uniqueId,
+        parentUId: data.parentUId,
+        isFolder: data.isFolder,
+        content: data.content,
+        isHidden: data.isHidden,
+        isStatic: data.isStatic,
+      });
+    }),
+  );
 };
 
 /**
@@ -296,7 +280,7 @@ const getAllHiddenFilesOfProject = function (projectId, includeHiddenFolders) {
     {
       where: { id: projectId },
       include: [{ model: db.File, as: 'fileSet', where: queryConstraint }],
-    }
+    },
   ).then(function (prj) {
     // prj might have length 0 if the project has no hidden files
     if (prj.length === 0) {
@@ -346,39 +330,34 @@ const getAllChangeableUserFiles = async function (userId, courseId, projectId) {
 };
 
 /**
- * Taking two arrays with files, the function combines them and returns a single array.
- * If the input 'hiddenFiles' contains any folders, they are discarded.
- * @param hiddenFiles the hidden files for a project, retrieved from the database
- * @param userFiles the files send by the user
- * @return {*} and array of files were elements are object in the form {'filename':'xx', 'content':'yy'}
+ * Returns the files users cannot change: hidden and static files and the project config.
+ * @param projectId
  */
-const getCombinedFiles = function (hiddenFiles, userFiles) {
-  // TODO: this function should be smarter
-  // TODO: don't just combine the arrays but check
-  // if hiddenFiles is empty, we can just return userFiles
-  // if hiddenFiles not empty && same file exists in userFiles, use userFiles <- DANGER if user is other than owner!!
-  // if hiddenFiles not empty && same file not in userFiles, then add
+const getProtectedFilesOfProject = function (projectId) {
+  return db.File.findAll({
+    where: {
+      ProjectId: projectId,
+      isFolder: false,
+      [Op.or]: [{ isHidden: true }, { isStatic: true }, { path: 'Root', filename: 'codeboard.json' }],
+    },
+  });
+};
 
-  // we will certainly return what the user has send, maybe add hidden files to it
-  var result = userFiles;
+/**
+ * Combines the files sent by a user with the protected project files; the project version always wins.
+ * @param protectedFiles files from getProtectedFilesOfProject
+ * @param userFiles the files sent by the user, as {filename: 'path/name', content}
+ * @return {*} array of files in the form {'filename':'xx', 'content':'yy'}
+ */
+const getCombinedFiles = function (protectedFiles, userFiles) {
+  const projectFiles = protectedFiles
+    .filter((file) => !file.isFolder)
+    .map((file) => ({ filename: file.path + '/' + file.filename, content: file.content }));
 
-  // the hiddenfiles need to be reformated; we store the reformated files in here
-  var additionalFiles = [];
+  // Users never provide the config, even if the project has none
+  const protectedNames = new Set(['Root/codeboard.json', ...projectFiles.map((file) => file.filename)]);
 
-  for (var i = 0; i < hiddenFiles.length; i++) {
-    // we need to bring the files into a format that we can send to the compilation service
-    var f = hiddenFiles[i];
-    if (f.isFolder === false) {
-      additionalFiles.push({ filename: f.path + '/' + f.filename, content: f.content });
-    }
-  }
-
-  // if there are any additional files, add them to the data we'll send out for compilation
-  if (additionalFiles.length > 0) {
-    result = userFiles.concat(additionalFiles);
-  }
-
-  return result;
+  return (userFiles ?? []).filter((file) => !protectedNames.has(file.filename)).concat(projectFiles);
 };
 
 /**
@@ -578,6 +557,7 @@ module.exports = {
   getAllChangeableUserFiles,
   removeTestResult,
   extractTestResult,
+  getProtectedFilesOfProject,
   getCombinedFiles,
   getShortProjectDescription,
   checkSubmission,

@@ -734,23 +734,19 @@ const _runActionOnProject = function (req, res) {
  * @param req request containing the files, the action etc.
  * @param res response that will be returned to the caller
  */
-const runLimitedActionOnProject = function (req, res) {
-  // not all actions require to have the additional files, e.g. a 'run' action does not need it.
-  // we introduce a condition here to check what the action is and act accordingly; is there a better way?
-
-  // the id of project
-  var projectId = req.params.projectId;
-
+const runLimitedActionOnProject = async function (req, res) {
+  // A run reuses the last compilation and needs no files
   if (req.body.action !== 'run') {
-    // get additional files that are need to run the project (e.g. hidden files)
-    projectSrv.getAllHiddenFilesOfProject(projectId, false).then(function (hiddenFileSet) {
-      // combine the files send by the user with any hidden files
-      req.body.files = projectSrv.getCombinedFiles(hiddenFileSet, req.body.files);
-      _runActionOnProject(req, res);
-    });
-  } else {
-    _runActionOnProject(req, res);
+    try {
+      const protectedFiles = await projectSrv.getProtectedFilesOfProject(req.params.projectId);
+      req.body.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
+    } catch (err) {
+      console.log(err);
+      return res.status(500).json({ msg: 'Error while loading the project files.' });
+    }
   }
+
+  _runActionOnProject(req, res);
 };
 
 /**
@@ -1072,13 +1068,13 @@ const createSubmission = function (req, res) {
 
   // load hidden files
   projectSrv
-    .getAllHiddenFilesOfProject(projectId, false)
-    .then(function (hiddenFileSet) {
+    .getProtectedFilesOfProject(projectId)
+    .then(function (protectedFiles) {
       // store the hidden files; we need to save them to the submission table later on
-      _hiddenFileSet = hiddenFileSet;
+      _hiddenFileSet = protectedFiles.filter((file) => file.isHidden);
 
-      // combine the files send by the user with any hidden files
-      data.files = projectSrv.getCombinedFiles(hiddenFileSet, req.body.files);
+      // tests, hidden and static files always come from the project
+      data.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
 
       // check for prev submissions
       return ioTestingSrv.testProjectForSubmission(data);
