@@ -2,7 +2,8 @@
 defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
-  icon: { type: String, required: true },
+  icon: { type: String, default: '' },
+  image: { type: String, default: '' },
   color: { type: String, default: 'primary' },
   maxWidth: { type: [Number, String], default: 500 },
 });
@@ -15,7 +16,8 @@ const open = defineModel({ type: Boolean });
       <!-- Header -->
       <v-card-item>
         <template #prepend>
-          <v-avatar :color="color" variant="tonal" size="48">
+          <v-avatar v-if="image" :image="image" size="64" rounded="0" />
+          <v-avatar v-else :color="color" variant="tonal" size="48">
             <v-icon :icon="icon" />
           </v-avatar>
         </template>

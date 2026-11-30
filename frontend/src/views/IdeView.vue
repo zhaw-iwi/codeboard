@@ -5,11 +5,14 @@ import { Splitpanes, Pane } from 'splitpanes';
 import 'splitpanes/dist/splitpanes.css';
 import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
+import { useTestStore } from '@/stores/test';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import CodeEditor from '@/components/ide/CodeEditor.vue';
 import FileTree from '@/components/ide/FileTree.vue';
 import OutputPanel from '@/components/ide/OutputPanel.vue';
+import TestPanel from '@/components/ide/TestPanel.vue';
+import SubmitDialog from '@/components/ide/SubmitDialog.vue';
 import AppDialog from '@/components/AppDialog.vue';
 import EditorSettingsDialog from '@/components/ide/EditorSettingsDialog.vue';
 import ShareProjectDialog from '@/components/ide/ShareProjectDialog.vue';
@@ -18,6 +21,7 @@ const route = useRoute();
 const router = useRouter();
 const ide = useIdeStore();
 const run = useRunStore();
+const test = useTestStore();
 const authStore = useAuthStore();
 const { trigger } = useSnackbar();
 
@@ -29,6 +33,8 @@ const editor = ref(null);
 const settingsDialog = ref(false);
 const shareDialog = ref(false);
 const resetDialog = ref(false);
+const submitDialog = ref(false);
+const rightTab = ref(null);
 
 const canFullscreen = document.fullscreenEnabled;
 const imageTypes = ['png', 'svg', 'jpg', 'gif'];
@@ -54,6 +60,17 @@ const roleLabel = computed(() => {
 const needsCompilation = computed(() => !ide.project.language.startsWith('Python'));
 const separateCompile = computed(() => needsCompilation.value && ide.config.separateCompileAndRun === true);
 const runProgram = () => (needsCompilation.value ? run.compileAndRun() : run.compile());
+
+// Running, testing and submitting exclude each other
+const isBusy = computed(() => run.isRunning || test.isRunning);
+const hasTests = computed(() => test.tests.length > 0 && !ide.isActionHidden('test'));
+const showSubmit = computed(() => ide.project.isSubmissionAllowed && !ide.isActionHidden('submit'));
+const canSubmit = computed(() => ide.project.userRole === 'user');
+
+const startTest = () => {
+  rightTab.value = 'test';
+  test.start();
+};
 
 const openFiles = computed(() => ide.openFileIds.map(ide.getFile).filter(Boolean));
 
@@ -95,6 +112,8 @@ const openViewFiles = () => {
 const loadProject = async () => {
   loading.value = true;
   run.reset();
+  test.reset();
+  rightTab.value = null;
 
   try {
     await ide.load(route);
@@ -154,6 +173,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   run.reset();
+  test.reset();
   window.removeEventListener('beforeunload', onBeforeUnload);
   document.removeEventListener('fullscreenchange', onFullscreenChange);
 });
@@ -266,7 +286,7 @@ watch(() => route.path, loadProject, { immediate: true });
             variant="flat"
             size="small"
             prepend-icon="mdi-cog-outline"
-            :disabled="run.isRunning"
+            :disabled="isBusy"
             @click="run.compile"
           >
             Compile
@@ -276,7 +296,7 @@ watch(() => route.path, loadProject, { immediate: true });
             variant="flat"
             size="small"
             prepend-icon="mdi-play"
-            :disabled="run.isRunning"
+            :disabled="isBusy"
             @click="separateCompile ? run.run() : runProgram()"
           >
             Run
@@ -293,6 +313,33 @@ watch(() => route.path, loadProject, { immediate: true });
           </v-btn>
         </template>
 
+        <!-- Test and submit -->
+        <v-divider v-if="hasTests || showSubmit" vertical class="mx-1" />
+        <v-btn
+          v-if="hasTests"
+          color="success"
+          variant="flat"
+          size="small"
+          prepend-icon="mdi-check-all"
+          :disabled="isBusy"
+          v-tooltip="'Lösung überprüfen'"
+          @click="startTest"
+        >
+          Test
+        </v-btn>
+        <v-btn
+          v-if="showSubmit"
+          color="primary"
+          variant="flat"
+          size="small"
+          prepend-icon="mdi-send"
+          :disabled="isBusy || !canSubmit"
+          v-tooltip="ide.project.projectCompleted ? 'Es zählt immer das beste Ergebnis' : 'Deine Lösung submitten'"
+          @click="submitDialog = true"
+        >
+          {{ ide.project.projectCompleted ? 'Re-Submit' : 'Submit' }}
+        </v-btn>
+
         <v-spacer />
 
         <!-- Project title -->
@@ -307,64 +354,89 @@ watch(() => route.path, loadProject, { immediate: true });
     </v-app-bar>
 
     <v-main>
-      <splitpanes vertical class="default-theme h-100">
-        <pane v-if="showTree" size="20" min-size="10">
-          <FileTree />
-        </pane>
+      <div class="d-flex h-100">
+        <splitpanes vertical class="default-theme h-100" style="min-width: 0">
+          <pane v-if="showTree" size="15" min-size="10">
+            <FileTree />
+          </pane>
 
-        <pane>
-          <splitpanes horizontal>
-            <!-- Tabs and editor -->
-            <pane size="75" class="d-flex flex-column">
-              <v-tabs v-if="openFiles.length" v-model="ide.activeFileId" density="compact" show-arrows class="border-b">
-                <v-tab
-                  v-for="file in openFiles"
-                  :key="file.uniqueId"
-                  :value="file.uniqueId"
-                  :title="`${file.path}/${file.filename}`"
-                  class="text-none"
+          <pane>
+            <splitpanes horizontal>
+              <!-- Tabs and editor -->
+              <pane size="75" class="d-flex flex-column">
+                <v-tabs
+                  v-if="openFiles.length"
+                  v-model="ide.activeFileId"
+                  density="compact"
+                  show-arrows
+                  class="border-b"
                 >
-                  <v-icon
-                    v-if="file.isStatic"
-                    icon="mdi-lock-outline"
-                    size="small"
-                    start
-                    v-tooltip="'Dieser Tab kann nicht bearbeitet werden'"
-                  />
-                  {{ file.filename }}
-                  <v-icon
-                    icon="mdi-close"
-                    size="small"
-                    end
-                    aria-label="Close"
-                    @click.stop="ide.closeFile(file.uniqueId)"
-                  />
-                </v-tab>
-              </v-tabs>
+                  <v-tab
+                    v-for="file in openFiles"
+                    :key="file.uniqueId"
+                    :value="file.uniqueId"
+                    :title="`${file.path}/${file.filename}`"
+                    class="text-none"
+                  >
+                    <v-icon
+                      v-if="file.isStatic"
+                      icon="mdi-lock-outline"
+                      size="small"
+                      start
+                      v-tooltip="'Dieser Tab kann nicht bearbeitet werden'"
+                    />
+                    {{ file.filename }}
+                    <v-icon
+                      icon="mdi-close"
+                      size="small"
+                      end
+                      aria-label="Close"
+                      @click.stop="ide.closeFile(file.uniqueId)"
+                    />
+                  </v-tab>
+                </v-tabs>
 
-              <div class="flex-grow-1 position-relative">
-                <CodeEditor v-show="ide.activeFile && !activeImage" ref="editor" :read-only="readOnly" />
+                <div class="flex-grow-1 position-relative">
+                  <CodeEditor v-show="ide.activeFile && !activeImage" ref="editor" :read-only="readOnly" />
 
-                <div v-if="activeImage" class="pa-4">
-                  <v-img :src="activeImage" max-height="400" class="mb-4" />
-                  <v-text-field :model-value="activeImage" label="Image path" readonly />
+                  <div v-if="activeImage" class="pa-4">
+                    <v-img :src="activeImage" max-height="400" class="mb-4" />
+                    <v-text-field :model-value="activeImage" label="Image path" readonly />
+                  </div>
+
+                  <v-empty-state
+                    v-if="!ide.activeFile"
+                    icon="mdi-file-outline"
+                    title="No files are open."
+                    text="Click on a file from the project tree."
+                  />
                 </div>
+              </pane>
 
-                <v-empty-state
-                  v-if="!ide.activeFile"
-                  icon="mdi-file-outline"
-                  title="No files are open."
-                  text="Click on a file from the project tree."
-                />
-              </div>
-            </pane>
+              <pane size="25">
+                <OutputPanel />
+              </pane>
+            </splitpanes>
+          </pane>
 
-            <pane size="25">
-              <OutputPanel />
-            </pane>
-          </splitpanes>
-        </pane>
-      </splitpanes>
+          <pane v-if="rightTab" size="30" min-size="15">
+            <TestPanel v-if="rightTab === 'test'" :can-submit="showSubmit && canSubmit" @submit="submitDialog = true" />
+          </pane>
+        </splitpanes>
+
+        <!-- Right sidebar, a click on the open tab closes it -->
+        <v-tabs
+          v-if="hasTests"
+          v-model="rightTab"
+          direction="vertical"
+          :mandatory="false"
+          stacked
+          color="primary"
+          class="border-s flex-shrink-0"
+        >
+          <v-tab value="test" prepend-icon="mdi-check-all" text="Test" />
+        </v-tabs>
+      </div>
     </v-main>
 
     <!-- Status bar -->
@@ -378,6 +450,7 @@ watch(() => route.path, loadProject, { immediate: true });
 
     <EditorSettingsDialog v-model="settingsDialog" />
     <ShareProjectDialog v-model="shareDialog" />
+    <SubmitDialog v-model="submitDialog" />
 
     <AppDialog
       v-model="resetDialog"
@@ -394,3 +467,10 @@ watch(() => route.path, loadProject, { immediate: true });
     </AppDialog>
   </template>
 </template>
+
+<style scoped>
+/* The default theme paints the panes grey */
+.default-theme.splitpanes :deep(.splitpanes__pane) {
+  background-color: rgb(var(--v-theme-surface));
+}
+</style>

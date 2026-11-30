@@ -11,6 +11,15 @@ const fileFields = ['id', 'filename', 'path', 'uniqueId', 'parentUId', 'isFolder
 const pickFile = (file) => Object.fromEntries(fileFields.map((key) => [key, file[key]]));
 const serialize = (fileSet) => JSON.stringify(fileSet.map(pickFile));
 
+// The backend encodes the LTI return URL twice
+const decodeOnce = (value) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
 // Path of the children of a folder
 const childPath = (folder) => [folder.path, folder.filename].filter(Boolean).join('/');
 
@@ -197,14 +206,15 @@ export const useIdeStore = defineStore('ide', () => {
     reset();
 
     const { projectId } = route.params;
-    const { ltiSessionId, ltiUserId, ltiNonce, ltiReturnUrl } = route.query;
+    const { ltiSessionId, ltiUserId, ltiNonce } = route.query;
+    const ltiReturnUrl = decodeOnce(route.query.ltiReturnUrl ?? '');
     courseId.value = route.params.courseId ?? route.query.courseId ?? null;
     // Return URL only as http(s) link
     ltiData.value = {
       ltiSessionId,
       ltiUserId,
       ltiNonce,
-      ltiReturnUrl: /^https?:\/\//i.test(ltiReturnUrl ?? '') ? ltiReturnUrl : undefined,
+      ltiReturnUrl: /^https?:\/\//i.test(ltiReturnUrl) ? ltiReturnUrl : undefined,
     };
 
     if (inspectionTypes[route.name]) {
@@ -228,8 +238,11 @@ export const useIdeStore = defineStore('ide', () => {
     if (!getFile(activeFileId.value)) activeFileId.value = openFileIds.value.at(-1) ?? null;
   };
 
+  // All files with their saved fields, e.g. stored with a submission
+  const fileNodes = () => files.value.map(pickFile);
+
   const save = async () => {
-    const fileSet = files.value.map(pickFile);
+    const fileSet = fileNodes();
     await api.put(`/projects/${project.value.id}`, {
       project: { lastUId: project.value.lastUId },
       files: fileSet,
@@ -238,6 +251,24 @@ export const useIdeStore = defineStore('ide', () => {
     });
     savedState.value = serialize(fileSet);
   };
+
+  // Before running, testing or submitting: a failed save doesn't block them
+  const saveIfModified = async () => {
+    if (!canSave.value || !isModified.value) return;
+    try {
+      await save();
+    } catch {}
+  };
+
+  // Files and context of a Mantra action (compile, run, test) or a submission
+  const actionPayload = () => ({
+    language: project.value.language,
+    courseId: course.value?.id ?? null,
+    files: files.value
+      .filter((file) => !file.isFolder)
+      .map((file) => ({ filename: `${file.path}/${file.filename}`, content: file.content })),
+    ...(hasLtiData.value && { hasLtiData: true, ltiData: ltiParams() }),
+  });
 
   const openFile = (uniqueId) => {
     if (!openFileIds.value.includes(uniqueId)) openFileIds.value.push(uniqueId);
@@ -333,6 +364,9 @@ export const useIdeStore = defineStore('ide', () => {
     load,
     resetToOriginal,
     save,
+    saveIfModified,
+    fileNodes,
+    actionPayload,
     openFile,
     closeFile,
     addFile,

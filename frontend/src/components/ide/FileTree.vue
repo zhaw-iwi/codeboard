@@ -144,6 +144,7 @@ watch(
       density="compact"
       class="flex-grow-1 overflow-y-auto"
       @update:activated="onActivate"
+      indent="15"
     >
       <template #prepend="{ item }">
         <v-icon :icon="getIcon(item.file)" size="small" />

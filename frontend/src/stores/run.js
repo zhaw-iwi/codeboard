@@ -72,20 +72,13 @@ export const useRunStore = defineStore('run', () => {
   };
 
   const request = async (action) => {
-    const { ltiSessionId, ltiUserId, ltiNonce } = ide.ltiData;
-    const payload = {
-      language: ide.project.language,
-      action,
-      courseId: ide.course?.id ?? null,
-      ...(ide.hasLtiData && { hasLtiData: true, ltiData: { ltiSessionId, ltiUserId, ltiNonce } }),
-    };
+    const { files, ...context } = ide.actionPayload();
+    const payload = { ...context, action };
 
     if (action === 'run') {
       payload.id = compilationId;
     } else {
-      payload.files = ide.files
-        .filter((file) => !file.isFolder)
-        .map((file) => ({ filename: `${file.path}/${file.filename}`, content: file.content }));
+      payload.files = files;
       if (compilationId && compiledFiles === fileNames()) payload.id = compilationId;
     }
 
@@ -172,12 +165,8 @@ export const useRunStore = defineStore('run', () => {
     diagnostics.value = {};
     output.value = action === 'run' ? 'Waiting for results...' : 'Waiting for (previous) results...';
 
-    // Save first (AI help reads the saved code), a failed save doesn't block the run
-    if (ide.canSave && ide.isModified) {
-      try {
-        await ide.save();
-      } catch {}
-    }
+    // AI help reads the saved code
+    await ide.saveIfModified();
 
     try {
       openStream(await request(action), action);
@@ -206,6 +195,12 @@ export const useRunStore = defineStore('run', () => {
     } catch {
       output.value += '\n\nAn error occurred while trying to stop your program.';
     }
+  };
+
+  // Compiler output of a test or submission, with the error markers
+  const showCompilerErrors = (text) => {
+    output.value = text;
+    setDiagnostics(parseJavacErrors(text));
   };
 
   const sendInput = (line) => {
@@ -239,6 +234,7 @@ export const useRunStore = defineStore('run', () => {
     run: () => start('run'),
     stop,
     sendInput,
+    showCompilerErrors,
     reset,
   };
 });
