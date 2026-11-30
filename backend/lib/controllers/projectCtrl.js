@@ -18,6 +18,7 @@ const oauthSignature = require('oauth-signature');
 const projectSrv = require('../services/projectSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
 const ltiSrv = require('../services/ltiSrv.js');
+const courseSrv = require('../services/courseSrv.js');
 const templateSrv = require('../services/templateSrv.js');
 const compilationSrv = require('../services/compilationSrv.js');
 const mantraSrv = require('../services/mantraSrv.js');
@@ -493,57 +494,42 @@ const putProject = async function (req, res) {
   }
 };
 
+const isCourseOfProject = async (courseId, projectId) =>
+  courseId === null || (Number.isInteger(courseId) && courseSrv.isProjectInCourse(courseId, projectId));
+
 /**
  * Save a a version of a project for a user must access project via a course (but not the owner of the project).
  * Assumes: a valid projectId
  * Assumes: the user is authenticated
  * Assumes: request body has lastUId info and files array
  */
-const putProjectForUser = function (req, res) {
-  // get the projectId
-  var projectId = req.params.projectId;
+const putProjectForUser = async function (req, res) {
+  const projectId = req.params.projectId;
+  const courseId = req.body.courseId ?? null;
+  const userId = req.user.id;
+  const msg = 'User project successfully saved.';
 
-  // get the courseId
-  var courseId = req.body.courseId || -1;
+  try {
+    if (!(await isCourseOfProject(courseId, projectId))) {
+      return res.status(400).json({ msg: 'The project is not part of the course.' });
+    }
 
-  // get the user id?
-  var userId = req.user.id;
+    const lastUId = req.body.project.lastUId;
+    const files = JSON.stringify(req.body.files);
 
-  // if the user already has a saved version of the project we need to update it
-  // otherwise we need to create a new saved version for the user
-  return db.UserProject.findOrCreate({
-    where: { projectId: projectId, userId: userId, courseId: courseId },
-    defaults: { lastUId: req.body.project.lastUId, files: JSON.stringify(req.body.files), courseId: courseId },
-  })
-    .then(function ([userProject, created]) {
-      var responseMsg = 'User project successfully saved.';
-
-      if (created) {
-        // there was no entry yet so a new one was created
-        // send a 201 response that the user's project has been stored
-        res.status(201).json({ msg: responseMsg });
-      } else {
-        // there's already a version saved by the user, we updated it
-        userProject.lastUId = req.body.project.lastUId;
-        userProject.files = JSON.stringify(req.body.files);
-
-        userProject
-          .save()
-          .then(function () {
-            // send response that user project was updated
-            res.status(200).json({ msg: responseMsg });
-          })
-          .catch(function (err) {
-            // todo Error: Incorrect string value:
-            // Fehler wird bislang nich behandelt
-
-            res.status(500).json({ msg: 'Fehler beim Speichern einer User-Version: ' + JSON.stringify(err) });
-          });
-      }
-    })
-    .catch(function (err) {
-      res.status(500).json({ msg: 'Fehler beim Speichern einer User-Version: ' + JSON.stringify(err) });
+    // if the user already has a saved version of the project we need to update it
+    // otherwise we need to create a new saved version for the user (-1: without a course)
+    const [userProject, created] = await db.UserProject.findOrCreate({
+      where: { projectId: projectId, userId: userId, courseId: courseId ?? -1 },
+      defaults: { lastUId, files },
     });
+    if (created) return res.status(201).json({ msg });
+
+    await userProject.update({ lastUId, files });
+    res.status(200).json({ msg });
+  } catch (err) {
+    res.status(500).json({ msg: 'Fehler beim Speichern einer User-Version: ' + JSON.stringify(err) });
+  }
 };
 
 /**
@@ -1041,123 +1027,80 @@ const _initLtiSession = function (req, res) {
  * Handles a new submission.
  * Assumes: a valid projectId in the route at :projectId
  */
-const createSubmission = function (req, res) {
-  let projectId = req.params.projectId;
-  let courseId = req.body.course.id ? req.body.course.id : null;
-  let userId = req.user ? req.user.id : -1;
+const submit = async function (req, res, isOwner) {
+  const projectId = req.params.projectId;
+  const courseId = req.body.courseId ?? null;
+  const userId = req.user.id;
+  const data = Object.assign(req.body, { projectId, userId, courseId });
 
-  let data = req.body;
+  try {
+    if (!(await isCourseOfProject(courseId, projectId))) {
+      return res.status(400).json({ msg: 'The project is not part of the course.' });
+    }
 
-  // additional data used for compilation tests
-  data.projectId = projectId;
-  data.userId = userId;
-  data.courseId = courseId;
+    const protectedFiles = await projectSrv.getProtectedFilesOfProject(projectId);
+    const hiddenFileSet = protectedFiles.filter((file) => file.isHidden);
+    data.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
 
-  // we store the hidden files as part of a helpRequest
-  // this guarantees that a teacher can check a submission exactly as it was when a student submitted
-  let _hiddenFileSet = [];
+    const { ioTests } = await ioTestingSrv.testProjectForSubmission(data);
+    const numTestsPassed = ioTests.filter((test) => test.status === 'success').length;
+    const result = ioTests.length ? (1 / ioTests.length) * numTestsPassed : 0;
 
-  // load hidden files
-  projectSrv
-    .getProtectedFilesOfProject(projectId)
-    .then(function (protectedFiles) {
-      // store the hidden files; we need to save them to the submission table later on
-      _hiddenFileSet = protectedFiles.filter((file) => file.isHidden);
+    // the grade only goes to Moodle if it's at least as good as the best one so far
+    const submissions = await submissionSrv.getSubmissions(projectId, userId, courseId, [['testResult', 'DESC']]);
+    const submitToLti = submissions.length === 0 || submissions[0].testResult <= result;
 
-      // tests, hidden and static files always come from the project
-      data.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
+    const submissionRecord = {
+      projectId: projectId,
+      hasResult: ioTests.length > 0,
+      testResult: result,
+      numTestsPassed: numTestsPassed,
+      numTestsFailed: ioTests.length - numTestsPassed,
+      userId: userId,
+      ltiSessionId: req.body.hasLtiData ? req.body.ltiData.ltiSessionId : -1,
+      userFilesDump: JSON.stringify(data.filesInDefaultFormat),
+      hiddenFilesDump: JSON.stringify(isOwner ? [] : hiddenFileSet),
+      courseId: courseId,
+    };
 
-      // check for prev submissions
-      return ioTestingSrv.testProjectForSubmission(data);
-    })
-    .then(function (testResult) {
-      let ioTests = testResult.ioTests;
-      let hasResult = testResult.ioTests.length > 0;
-      let numTestsPassed = ioTests.filter((test) => test.status === 'success').length;
-      let numTestsFailed = ioTests.filter((test) => test.status !== 'success').length;
-      let result = ioTests.length ? (1 / ioTests.length) * numTestsPassed : 0;
+    logSrv.addPageLog(logSrv.events.submitEvent(req));
 
-      var orderBy = [['testResult', 'DESC']];
-      return submissionSrv.getSubmissions(projectId, userId, courseId, orderBy).then(function (submissions) {
-        // submit if either no prev submissions or even current submission is better/equals to the prev best
-        let submitToLti = submissions.length === 0 || submissions[0].testResult <= result;
-
-        // todo differentiate dynamic and non dynamic languages. Compilation not needed for dynamic
-
-        // the record that we'll store in the database, initialized with reasonable default values
-        var _submissionRecord = {
-          projectId: projectId,
-          hasResult: false,
-          testResult: -1,
-          numTestsPassed: -1,
-          numTestsFailed: -1,
-          userId: -1,
-          ltiSessionId: -1,
-          userFilesDump: JSON.stringify(data.filesInDefaultFormat),
-          hiddenFilesDump: data.userRole === 'owner' ? JSON.stringify([]) : JSON.stringify(_hiddenFileSet),
-          courseId: null, // todo -1 not working here
-        };
-
-        // set the course id if one is set
-        _submissionRecord.courseId = req.body.course.id ? req.body.course.id : _submissionRecord.courseId;
-
-        // set the user id in case the user is actually logged in
-        _submissionRecord.userId = req.user ? req.user.id : _submissionRecord.userId;
-
-        // if the submission is has LTI data then store the ltiSubmissionId
-        _submissionRecord.ltiSessionId = req.body.hasLtiData
-          ? req.body.ltiData.ltiSessionId
-          : _submissionRecord.ltiSessionId;
-
-        _submissionRecord.hasResult = hasResult;
-        _submissionRecord.numTestsPassed = numTestsPassed;
-        _submissionRecord.numTestsFailed = numTestsFailed;
-        _submissionRecord.testResult = result;
-
-        // log the submission of the user
-        logSrv.addPageLog(logSrv.events.submitEvent(req));
-
-        // check if the requested user i an owner so we do not have to store a submission
-        if (data.userRole === 'owner') {
-          return res.status(200).json({
-            msg: 'Your solution was successfully submitted but not stored in the db.',
-            data: _submissionRecord,
-          });
-        }
-
-        return db.Submission.create(_submissionRecord).then(function (submissionRecord) {
-          // if we have a grade & the submission has Lti data, we need to forward the grade to the LTI consumer
-          if (submitToLti && submissionRecord.hasResult && submissionRecord.ltiSessionId !== -1) {
-            // we can get the ltiSubmissionId
-            let _ltiId = submissionRecord.ltiSessionId;
-            let _ltiUserId = req.body.ltiData.ltiUserId ? req.body.ltiData.ltiUserId : -1;
-            let _ltiNonce = req.body.ltiData.ltiNonce ? req.body.ltiData.ltiNonce : -1;
-
-            ltiSrv
-              .submitGradeToLtiToolConsumer(projectId, _ltiId, _ltiUserId, _ltiNonce, submissionRecord.testResult)
-              .then(function (result) {
-                let status = result.success ? 200 : 500;
-                res.status(status).json({ msg: result.msg, data: submissionRecord.dataValues });
-              });
-          } else {
-            res.status(200).json({
-              msg: 'Your solution was successfully submitted.',
-              data: submissionRecord.dataValues,
-            });
-          }
-        });
+    // owners test their project, their submissions are not stored
+    if (isOwner) {
+      return res.status(200).json({
+        msg: 'Your solution was successfully submitted but not stored in the db.',
+        data: submissionRecord,
       });
-    })
-    .catch(function (err) {
-      if (err && err.statusCode && err.msg) {
-        // all Mantra API calls would provide a statusCode and msg in case an error happend
-        res.status(err.statusCode).json({ msg: err.msg });
-      } else {
-        // something else must have thrown the error. try to return the best error message possible
-        res.status(500).json({ msg: err.hasOwnProperty('msg') ? err.msg : err.toString() });
-      }
-    });
+    }
+
+    const submission = await db.Submission.create(submissionRecord);
+    if (submitToLti && submission.hasResult && submission.ltiSessionId !== -1) {
+      const ltiUserId = req.body.ltiData.ltiUserId || -1;
+      const ltiNonce = req.body.ltiData.ltiNonce || -1;
+      const lti = await ltiSrv.submitGradeToLtiToolConsumer(
+        projectId,
+        submission.ltiSessionId,
+        ltiUserId,
+        ltiNonce,
+        submission.testResult,
+      );
+      return res.status(lti.success ? 200 : 500).json({ msg: lti.msg, data: submission.dataValues });
+    }
+
+    res.status(200).json({ msg: 'Your solution was successfully submitted.', data: submission.dataValues });
+  } catch (err) {
+    if (err && err.statusCode && err.msg) {
+      // all Mantra API calls would provide a statusCode and msg in case an error happend
+      res.status(err.statusCode).json({ msg: err.msg });
+    } else {
+      // something else must have thrown the error. try to return the best error message possible
+      res.status(500).json({ msg: err?.msg ?? String(err) });
+    }
+  }
 };
+
+const createSubmission = (req, res) => submit(req, res, false);
+const createOwnerSubmission = (req, res) => submit(req, res, true);
 
 /**
  * Returns all submissions for a given projectId.
@@ -1208,44 +1151,36 @@ const getSubmission = function (req, res) {
  * @param req
  * @param res
  */
-const createHelpRequest = function (req, res) {
-  let projectId = req.params.projectId,
-    data = req.body;
+const createHelpRequest = async function (req, res) {
+  const projectId = req.params.projectId;
+  const data = req.body;
+  const courseId = data.courseId ?? null;
 
-  // we store the hidden files as part of a helpRequest
-  // this guarantees that a teacher can check a submission exactly as it was when a student submitted
-  let _hiddenFileSet = [];
+  try {
+    if (!(await isCourseOfProject(courseId, projectId))) {
+      return res.status(400).json({ msg: 'The project is not part of the course.' });
+    }
 
-  // load hidden files
-  projectSrv
-    .getAllHiddenFilesOfProject(projectId, false)
-    .then(function (hiddenFileSet) {
-      // store the hidden files; we need to save them to the submission table later on
-      _hiddenFileSet = hiddenFileSet;
+    // we store the hidden files as part of a helpRequest
+    // this guarantees that a teacher can check a submission exactly as it was when a student submitted
+    // owners already have the hidden files in their own files
+    const isOwner = await projectSrv.isProjectOwner(projectId, req.user.username);
+    const hiddenFileSet = isOwner ? [] : await projectSrv.getAllHiddenFilesOfProject(projectId, false);
 
-      // todo maybe check if the project is part of the course or add another middleware isProjectPartOf
-
-      // create help request record
-      let _requestHelpRecord = {
-        status: 'unanswered',
-        userFilesDump: JSON.stringify(data.filesInDefaultFormat),
-        hiddenFilesDump: data.userRole === 'owner' ? JSON.stringify([]) : JSON.stringify(_hiddenFileSet),
-        projectId: projectId,
-        userId: req.user ? req.user.id : -1,
-        ltiSessionId: data.hasLtiData ? data.ltiData.ltiSessionId : -1,
-        courseId: data.courseId ? data.courseId : null,
-      };
-
-      // create request and return result
-      return db.HelpRequest.create(_requestHelpRecord);
-    })
-    .then(function (request) {
-      res.status(200).json(request);
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ msg: 'Error while create a help request.' });
+    const helpRequest = await db.HelpRequest.create({
+      status: 'unanswered',
+      userFilesDump: JSON.stringify(data.filesInDefaultFormat),
+      hiddenFilesDump: JSON.stringify(hiddenFileSet),
+      projectId: projectId,
+      userId: req.user.id,
+      ltiSessionId: data.hasLtiData ? data.ltiData.ltiSessionId : -1,
+      courseId: courseId,
     });
+    res.status(200).json(helpRequest);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ msg: 'Error while create a help request.' });
+  }
 };
 
 /**
@@ -1505,6 +1440,7 @@ module.exports = {
   stopContainer,
   initLtiSession,
   createSubmission,
+  createOwnerSubmission,
   getAllSubmissions,
   getSubmission,
   createHelpRequest,
