@@ -47,7 +47,7 @@ if (proxyMantra) {
           return path.replace('/mantra', '');
         },
       },
-      next
+      next,
     );
   });
 }
@@ -64,7 +64,7 @@ if (env === 'test') {
       secret: config.sessionSettings.secret,
       resave: true,
       saveUninitialized: true,
-    })
+    }),
   );
 } else {
   // connect to mongo db for logging storage
@@ -88,7 +88,7 @@ if (env === 'test') {
         autoRemove: 'native',
         collectionName: 'sessions',
       }),
-    })
+    }),
   );
 }
 

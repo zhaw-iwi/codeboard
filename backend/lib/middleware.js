@@ -153,6 +153,17 @@ const isAdmin = function (req, res, next) {
 };
 
 /**
+ * Route only for registered users (no LTI users).
+ * Assumes: user is authenticated
+ */
+const isRegisteredUser = function (req, res, next) {
+  if (['user', 'admin'].includes(req.user.role)) {
+    return next();
+  }
+  return res.status(403).send({ statusCode: 403, msg: 'You are not allowed to access this resource.' });
+};
+
+/**
  * Route can only be access if the authenticated user is the user mentioned in the route.
  * Assumes: user is authenticated
  * Executes next() or a sends a 401.
@@ -544,6 +555,7 @@ module.exports = {
   isValidProjectIdAndHelpRequestIdCombo,
   isValidProjectIdAndUserprojectIdCombo,
   isAdmin,
+  isRegisteredUser,
   isSelf,
   isOwner,
   isCourseOwner,

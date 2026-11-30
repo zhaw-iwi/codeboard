@@ -29,9 +29,9 @@ module.exports = function(app) {
 
   app.get('/api/users/:username', mw.isAuth, userCtrl.getUser);
 
-  app.post('/api/users/:username/projectImages', mw.isAuth, mw.isSelf,uploadCtrl.uploadImages); // add images usable for projects of a specific user
-  app.get('/api/users/:username/projectImages', mw.isAuth, mw.isSelf, imgCtrl.getUploadImages); // get images usable for projects of a specific user
-  app.delete('/api/users/:username/projectImages/:imgId', mw.isAuth, mw.isSelf, imgCtrl.deleteImage) // delete images from the image store
+  app.post('/api/users/:username/projectImages', mw.isAuth, mw.isRegisteredUser, mw.isSelf, uploadCtrl.uploadImages); // add images usable for projects of a specific user
+  app.get('/api/users/:username/projectImages', mw.isAuth, mw.isRegisteredUser, mw.isSelf, imgCtrl.getUploadImages); // get images usable for projects of a specific user
+  app.delete('/api/users/:username/projectImages/:imgId', mw.isAuth, mw.isRegisteredUser, mw.isSelf, imgCtrl.deleteImage); // delete images from the image store
   app.put('/api/users/:username/settings', mw.isAuth, mw.isSelf, userCtrl.putUserSettings); // update the user data
   app.put('/api/users/:username/settings/password', mw.isAuth, mw.isSelf, userCtrl.putPassword); // update the user's password
 

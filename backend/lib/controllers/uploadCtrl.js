@@ -4,12 +4,49 @@
  * Controller for file uploads.
  */
 
-var fs = require('fs'),
-  path = require('path'),
-  db = require('../models'),
-  config = require('../config/config.js'),
-  Busboy = require('busboy');
+const fs = require('fs');
+const path = require('path');
+const { pipeline } = require('stream/promises');
+const busboy = require('busboy');
+const db = require('../models');
+const config = require('../config/config.js');
 
+const imageTypes = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+};
+const maxFileSize = 5 * 1024 * 1024;
+
+/**
+ * Stores one uploaded image and returns its result for the client
+ */
+const saveImage = async function (file, filename, mimeType, userId) {
+  if (imageTypes[path.extname(filename).toLowerCase()] !== mimeType) {
+    file.resume();
+    return { file: filename, type: 'fileFormat' };
+  }
+
+  const relativePath = path.join('images/projects/', filename);
+  const saveTo = path.join(config.root, config.envFolder, relativePath);
+
+  if (fs.existsSync(saveTo)) {
+    file.resume();
+    return { file: filename, type: 'duplicate' };
+  }
+
+  await pipeline(file, fs.createWriteStream(saveTo));
+
+  if (file.truncated) {
+    await fs.promises.unlink(saveTo);
+    return { file: filename, type: 'fileSize' };
+  }
+
+  await db.Image.create({ imgName: filename, path: relativePath, UserId: userId });
+  return { file: filename, type: 'success' };
+};
 
 /**
  * Upload images to image store (images/projects)
@@ -17,91 +54,38 @@ var fs = require('fs'),
  * @param req
  * @param res
  */
-var uploadImages = function (req, res) {
-  let busboy = new Busboy({ headers: req.headers });
-  let filePromises = [];
-  let imgResults = [];
+const uploadImages = function (req, res) {
+  let bb;
+  try {
+    bb = busboy({ headers: req.headers, limits: { fileSize: maxFileSize } });
+  } catch {
+    return res.status(400).json({ message: 'Invalid upload.' });
+  }
 
-  db.User.findOne({
-    where: { username: req.params.username }
-  })
-    .then(function (usr) {
-      busboy.on("file", (fieldname, file, filename, encoding, mimetype) => {
-        // config
-        let relativePath = path.join("images/projects/", filename);
-        let saveTo = path.join(config.root, config.envFolder, relativePath);
+  const filePromises = [];
 
-        // checks file format
-        if (
-          mimetype !== "image/jpeg" &&
-          mimetype !== "image/png" &&
-          mimetype !== "image/gif"
-        ) {
-          file.resume();
-          imgResults.push({ file: filename, type: "fileFormat" });
-          return;
-        }
+  bb.on('file', (name, file, { filename, mimeType }) => {
+    filePromises.push(saveImage(file, filename, mimeType, req.user.id));
+  });
 
-        // checks if file already exists
-        fs.access(saveTo, fs.constants.F_OK, (err) => {
-          // if the file already exists skip add it to imgResults and continue with the next file (if multiple were uploaded)
-          if (!err) {
-            file.resume();
-            imgResults.push({ file: filename, type: "duplicate" });
-            return;
-          }
-
-          let fileWriteStream = fs.createWriteStream(saveTo);
-          // saves the img
-          file.pipe(fileWriteStream);
-
-          let filePromise = new Promise((resolve, reject) => {
-            fileWriteStream.on("finish", () => {
-              db.Image.create({
-                imgName: filename,
-                path: relativePath,
-                UserId: usr.id
-              })
-                .then(resolve)
-                .catch(reject);
-            });
-
-            fileWriteStream.on("error", () => {
-              console.error("Error writing file: " + filename);
-              reject("Error writing file: " + filename);
-            });
-
-            file.on("error", () => {
-              console.error("Error in file stream: " + filename);
-              reject("Error in file stream: " + filename);
-            });
-          });
-          // push all uploaded files to the uploads array as well as the promises
-          imgResults.push({ file: filename, type: "success" });
-          filePromises.push(filePromise);
-        });
-      });
-
-      busboy.on("finish", () => {
-        // wait till all the files are stored in both (db/file storage) successfully
-        Promise.all(filePromises)
-          .then(function () {
-            res.status(200).json({ imgResults });
-          })
-          .catch(function (err) {
-            console.error(err);
-            res.status(500).json({ message: "Error while uploading the image." });
-          });
-      });
-
-      req.pipe(busboy);
-    })
-    .catch(function (err) {
+  bb.on('close', async () => {
+    try {
+      const imgResults = await Promise.all(filePromises);
+      res.status(200).json({ imgResults });
+    } catch (err) {
       console.error(err);
-      res.status(500).json({ message: "Error while uploading the image." });
-    });
+      res.status(500).json({ message: 'Error while uploading the image.' });
+    }
+  });
+
+  bb.on('error', (err) => {
+    console.error(err);
+    if (!res.headersSent) res.status(400).json({ message: 'Invalid upload.' });
+  });
+
+  req.pipe(bb);
 };
 
 module.exports = {
-  uploadImages: uploadImages
+  uploadImages: uploadImages,
 };
