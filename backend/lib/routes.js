@@ -27,14 +27,11 @@ module.exports = function(app) {
 
   /** Routes related to users **/
 
-  app.get('/api/users', mw.isAuth, userCtrl.getUsers); // get profile of a user, details vary based ownership
   app.get('/api/users/:username', mw.isAuth, userCtrl.getUser);
-  // todo app.post('/api/users', userCtrl.createUser);
 
   app.post('/api/users/:username/projectImages', mw.isAuth, mw.isSelf,uploadCtrl.uploadImages); // add images usable for projects of a specific user
   app.get('/api/users/:username/projectImages', mw.isAuth, mw.isSelf, imgCtrl.getUploadImages); // get images usable for projects of a specific user
   app.delete('/api/users/:username/projectImages/:imgId', mw.isAuth, mw.isSelf, imgCtrl.deleteImage) // delete images from the image store
-  app.get('/api/users/:username/settings', mw.isAuth, mw.isSelf, userCtrl.getUserSettings); // get the user data for displaying in the settings form; this contains data that otherwise should be secret, e.g. the non-public email of the user
   app.put('/api/users/:username/settings', mw.isAuth, mw.isSelf, userCtrl.putUserSettings); // update the user data
   app.put('/api/users/:username/settings/password', mw.isAuth, mw.isSelf, userCtrl.putPassword); // update the user's password
 

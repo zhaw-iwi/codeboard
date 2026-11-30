@@ -1076,14 +1076,6 @@ events.openLimitedProjectEvent = function (req) {
   };
 };
 
-events.accessUserProfileEvent = function (req) {
-  return {
-    pageCode: 12, // 'access user profile'
-    date: new Date(),
-    userName: getUserName(req),
-  };
-};
-
 events.updateUserProfileEvent = function (req) {
   return {
     pageCode: 13, // 'update user profile'
