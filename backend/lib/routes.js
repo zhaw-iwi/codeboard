@@ -58,8 +58,7 @@ module.exports = function(app) {
 
   /** Routes related to multiple projects **/
 
-  app.get('/api/projects', mw.isAuth, projectCtrl.getAllProjects); // get all public projects
-  app.post('/api/projects', mw.isAuth, projectCtrl.createProjectForUser); // create a new project
+  app.post('/api/projects', mw.isAuth, mw.isRegisteredUser, projectCtrl.createProjectForUser); // create a new project
 
 
   /** Routes related to a project **/

@@ -11,7 +11,6 @@
  */
 
 const db = require('../models');
-const util = require('util');
 const _ = require('lodash');
 const Sequelize = require('sequelize');
 const Promise = require('bluebird');
@@ -40,90 +39,15 @@ const isAuthorizedOwner = function (req, res) {
   res.status(204).end();
 };
 
-const getAllProjects = function (req, res) {
-  // determine the limit and the offset based on the query arguments
-  // the offset determines at which row of the result we start
-  // the limit determines how many rows (starting at offset + 1) are returned
+const languages = ['Java', 'Java-JUnit', 'Python', 'Python-UnitTest'];
 
-  // optional query value that allows the user to filter based on a search term; default is empt
-  var search = req.query.search || '';
-  // optional query value for the page that should be displayed; default is 1
-  var page = req.query.page || 1;
-  // optional query parameter that sets how many results should (at maximum) be returned per page
-  var limit_num_rows = req.query.per_page || 10;
-
-  // we construct an where clause that enusre we find public projects that match the search terms
-  var whereClause = [{ isPrivate: false }];
-
-  // we split the search string into separate words and concatenate the for the db query
-  var searchTerms = search.split(' ');
-
-  // all search terms need to be conncatenated; each term is disjoint on projectname, language, description
-  for (var i = 0; i < searchTerms.length; i++) {
-    var w = Sequelize.or(
-      { projectname: { [Sequelize.Op.like]: '%' + searchTerms[i] + '%' } },
-      { description: { [Sequelize.Op.like]: '%' + searchTerms[i] + '%' } },
-      { language: { [Sequelize.Op.like]: '%' + searchTerms[i] + '%' } },
-    );
-
-    // add the w expression to the where clause
-    whereClause.push(w);
-  }
-
-  db.Project.findAndCountAll({
-    attributes: ['id', 'projectname', 'description', 'language', 'createdAt'],
-    where: whereClause,
-    offset: (page - 1) * limit_num_rows, //calculate the offset based on the current page
-    limit: limit_num_rows,
-  }).then(function (result) {
-    // because of find all the result shouldn't be null but rather an array of lenght 0
-    if (result === null || result.rows.length === 0) {
-      res.status(422).json({
-        status: '422',
-        msg: 'There are no public projects that match all provided search terms.',
-        searchTerms: searchTerms,
-      });
-    } else {
-      // the payload object we'll send back
-      var resultPayload = {
-        // number of projects that match the search criteria
-        count: result.count,
-        // array where an element is the project data to display
-        projects: [],
-        // by default we say there's no next project data to request
-        hasNext: false,
-        // the default uri in case someone makes a next request
-        next: '/api/projects',
-      };
-
-      // determine if there's next project data that can be requested
-      if (result.count > page * limit_num_rows) {
-        resultPayload.hasNext = true;
-        resultPayload.next =
-          '/api/projects?' +
-          'page=' +
-          (parseInt(page) + 1) +
-          (search.length == 0 ? '' : '&search=' + encodeURIComponent(search));
-      }
-
-      // put together the data for each project
-      for (var i = 0; i < result.rows.length; i++) {
-        // data of a project
-        var projectData = {
-          id: result.rows[i].id,
-          projectname: result.rows[i].projectname,
-          language: result.rows[i].language,
-          createdAt: result.rows[i].createdAt,
-          description: projectSrv.getShortProjectDescription(result.rows[i].description, 250),
-        };
-
-        // add the project's data to the payload array
-        resultPayload.projects.push(projectData);
-      }
-
-      res.status(200).json(resultPayload);
-    }
-  });
+/**
+ * Returns an error message if the project name or language is invalid
+ */
+const validateProject = function (body) {
+  if (typeof body?.projectname !== 'string' || !body.projectname.trim()) return 'Project name is required.';
+  if (!languages.includes(body.language)) return 'Invalid language.';
+  return null;
 };
 
 /**
@@ -392,57 +316,59 @@ const getUserProject = function (req, res) {
  * Function to update the settings of a project.
  * Requires: user is authenticated, user is project owner.
  */
-const putProjectSettings = function (req, res) {
-  const { check, validationResult } = require('express-validator');
+const putProjectSettings = async function (req, res) {
+  const error = validateProject(req.body);
+  if (error) return res.status(400).json({ message: error });
 
-  // first we validate the req
-  check('projectname').not().isEmpty();
-  check('language').not().isEmpty();
-  check('isPrivate').not().isEmpty();
-  check('ownerSet').not().isEmpty();
-
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    res.send(400, 'There have been validation errors: ' + util.inspect(errors));
+  const ownerNames = req.body.ownerSet;
+  const userNames = req.body.userSet ?? [];
+  if (!Array.isArray(ownerNames) || !ownerNames.length || !Array.isArray(userNames)) {
+    return res.status(400).json({ message: 'A project needs at least one owner.' });
   }
 
-  // get the projectId
-  var projectId = req.params.projectId;
-
-  // find and update the project
-  db.Project.findByPk(projectId)
-    .then(function (prj) {
-      prj.projectname = req.body.projectname;
-      prj.description = req.body.description;
-      prj.language = req.body.language;
-      prj.isPrivate = req.body.isPrivate;
-      prj.isSubmissionAllowed = req.body.isSubmissionAllowed;
-      prj.isLtiAllowed = req.body.isLtiAllowed;
-      prj.ltiKey = req.body.ltiKey;
-      prj.ltiSecret = req.body.ltiSecret;
-
-      return prj.save();
-    })
-    .then(function (prj) {
-      // update the association for courses
-      return projectSrv.setCoursesOfProject(prj, req.body.courseSet);
-    })
-    .then(function (prj) {
-      // update the association for owners
-      return projectSrv.setUsersAsOwners(prj, req.body.ownerSet);
-    })
-    .then(function (prj) {
-      // update the association for users
-      return projectSrv.setUsersAsUsers(prj, req.body.userSet);
-    })
-    .then(function () {
-      logSrv.addPageLog(logSrv.events.updateProjectProfileEvent(req));
-      res.status(200).json({ message: 'Project data saved.' });
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ message: 'Error while updating project settings' });
+  try {
+    // Unknown usernames
+    const names = [...new Set([...ownerNames, ...userNames])];
+    const users = await db.User.findAll({
+      where: { username: { [Sequelize.Op.in]: names } },
+      attributes: ['id', 'username'],
     });
+    const unknownUsers = names.filter((name) => !users.some((usr) => usr.username === name));
+    if (unknownUsers.length) return res.status(400).json({ message: 'Unknown users.', unknownUsers });
+    const usersByName = (list) => users.filter((usr) => list.includes(usr.username));
+
+    // Only own courses can be added or removed
+    const owner = await db.User.findByPk(req.user.id, {
+      attributes: ['id'],
+      include: [{ model: db.Course, as: 'courseOwnerSet', attributes: ['id'] }],
+    });
+    const ownCourseIds = owner.courseOwnerSet.map((course) => course.id);
+    const prj = await db.Project.findByPk(req.params.projectId, {
+      include: [{ model: db.Course, as: 'courseSet', attributes: ['id'] }],
+    });
+    const otherCourseIds = prj.courseSet.map((course) => course.id).filter((id) => !ownCourseIds.includes(id));
+    const selectedCourseIds = (req.body.courseSet ?? []).map(Number).filter((id) => ownCourseIds.includes(id));
+
+    await prj.update({
+      projectname: req.body.projectname.trim(),
+      description: req.body.description,
+      language: req.body.language,
+      isPrivate: !!req.body.isPrivate,
+      isSubmissionAllowed: !!req.body.isSubmissionAllowed,
+      isLtiAllowed: !!req.body.isLtiAllowed,
+      ltiKey: req.body.ltiKey,
+      ltiSecret: req.body.ltiSecret,
+    });
+    await prj.setCourseSet([...otherCourseIds, ...selectedCourseIds]);
+    await prj.setOwnerSet(usersByName(ownerNames));
+    await prj.setUserSet(usersByName(userNames));
+
+    logSrv.addPageLog(logSrv.events.updateProjectProfileEvent(req));
+    res.status(200).json({ message: 'Project data saved.' });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while updating project settings' });
+  }
 };
 
 /**
@@ -479,55 +405,32 @@ const deleteProject = function (req, res) {
  * Creates a new project for the authenticated user.
  * Assumes: user is authenticated
  */
-const createProjectForUser = function (req, res) {
-  // create tmp project
-  let tmpPrj = {
-    projectname: req.body.projectname,
-    description: req.body.description,
-    language: req.body.language,
-    isPrivate: req.body.isPrivate || false,
-    username: req.user.username,
-    lastUId: 20, // TODO: this needs to be calculated based on the number of files in the project
-  };
+const createProjectForUser = async function (req, res) {
+  const error = validateProject(req.body);
+  if (error) return res.status(400).json({ message: error });
 
-  // create new project
-  return db.Project.create(tmpPrj)
-    .then(function (project) {
-      // create array for all promises used for defining project relations
-      let projectRelations = [];
-
-      // if project add template files
-      projectRelations.push(
-        templateSrv.createProjectFromTemplate(project.language).then(function (newFiles) {
-          project.setFileSet(newFiles);
-        }),
-      );
-
-      // add owner set
-      projectRelations.push(
-        db.User.findOne({ where: { username: tmpPrj.username } }).then(function (user) {
-          project.setOwnerSet([user]);
-        }),
-      );
-
-      // promise all and return project id
-      return Promise.all(projectRelations).then(function () {
-        return project.id;
-      });
-    })
-    .then(function (projectId) {
-      if (projectId !== -1) {
-        logSrv.addPageLog(logSrv.events.createProjectEvent(req, projectId));
-        res.status(201).json({ message: 'Successfully created project.', id: projectId });
-      } else {
-        logSrv.addPageLog(logSrv.events.failedCreateProjectEvent(req));
-        res.sendStatus(500);
-      }
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).send({ message: 'Error while create project for user.' });
+  try {
+    const project = await db.Project.create({
+      projectname: req.body.projectname.trim(),
+      description: req.body.description,
+      language: req.body.language,
+      isPrivate: !!req.body.isPrivate,
+      lastUId: 20, // TODO: this needs to be calculated based on the number of files in the project
     });
+
+    const files = await templateSrv.createProjectFromTemplate(project.language);
+    if (!Array.isArray(files)) throw new Error('No template for ' + project.language);
+
+    await project.setFileSet(files);
+    await project.setOwnerSet([req.user.id]);
+
+    logSrv.addPageLog(logSrv.events.createProjectEvent(req, project.id));
+    res.status(201).json({ message: 'Successfully created project.', id: project.id });
+  } catch (err) {
+    console.log(err);
+    logSrv.addPageLog(logSrv.events.failedCreateProjectEvent(req));
+    res.status(500).json({ message: 'Error while create project for user.' });
+  }
 };
 
 /**
@@ -1598,7 +1501,6 @@ const getHelpForCompilation = function (req, res) {
 
 module.exports = {
   isAuthorizedOwner,
-  getAllProjects,
   getProjectSettings,
   getFullProject,
   getLimitedProject,

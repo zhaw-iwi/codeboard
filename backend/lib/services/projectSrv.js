@@ -11,8 +11,6 @@
 
 const db = require('../models');
 const Promise = require('bluebird');
-const Sequelize = require('sequelize');
-const Op = Sequelize.Op;
 
 /**
  * Returns a promise that resolved to true if the projectId is valid.
@@ -117,63 +115,6 @@ const isProjectUser = function (projectId, username) {
 
     return isUser;
   });
-};
-
-/**
- * Defines the relationship between courses and projects
- *
- * @author Janick Michot
- *
- * @param project
- * @param listOfCourses
- */
-const setCoursesOfProject = function (project, listOfCourses) {
-  return db.Course.findAll({
-    where: { id: { [Op.in]: listOfCourses } },
-  }).then(function (courses) {
-    return project.setCourseSet(courses).then(function () {
-      return project;
-    });
-  });
-};
-
-const setUsersOfProject = function (project, listOfUserNames, asOwners) {
-  return db.User.findAll({ where: { username: { [Op.in]: listOfUserNames } } })
-    .then(function (users) {
-      if (users === null) {
-        return project;
-      }
-      if (asOwners) {
-        return project.setOwnerSet(users);
-      } else {
-        return project.setUserSet(users);
-      }
-    })
-    .then(function (users) {
-      // we are not interested in the associated users but want to return the project
-      return project;
-    })
-    .catch(function (err) {
-      return err;
-    });
-};
-
-/**
- * Returns a promise that resolve to the project that was provided as the input argument
- * @param project the project to update
- * @param listOfUserNames array with the usernames that should be the new owners of the project
- */
-const setUsersAsOwners = function (project, listOfUserNames) {
-  return setUsersOfProject(project, listOfUserNames, true);
-};
-
-/**
- * Returns a promise that resolve to the project that was provided as the input argument
- * @param project the project to update
- * @param listOfUserNames array with usernames that should be the new users of the project
- */
-const setUsersAsUsers = function (project, listOfUserNames) {
-  return setUsersOfProject(project, listOfUserNames, false);
 };
 
 /**
@@ -628,10 +569,6 @@ module.exports = {
   getProjectUsers,
   isProjectOwner,
   isProjectUser,
-  setUsersOfProject,
-  setUsersAsOwners,
-  setCoursesOfProject,
-  setUsersAsUsers,
   addNewFiles,
   updateExistingFiles,
   removeFilesFromProject,
