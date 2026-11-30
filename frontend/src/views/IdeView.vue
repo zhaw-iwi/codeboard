@@ -4,10 +4,12 @@ import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vu
 import { Splitpanes, Pane } from 'splitpanes';
 import 'splitpanes/dist/splitpanes.css';
 import { useIdeStore } from '@/stores/ide';
+import { useRunStore } from '@/stores/run';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import CodeEditor from '@/components/ide/CodeEditor.vue';
 import FileTree from '@/components/ide/FileTree.vue';
+import OutputPanel from '@/components/ide/OutputPanel.vue';
 import AppDialog from '@/components/AppDialog.vue';
 import EditorSettingsDialog from '@/components/ide/EditorSettingsDialog.vue';
 import ShareProjectDialog from '@/components/ide/ShareProjectDialog.vue';
@@ -15,6 +17,7 @@ import ShareProjectDialog from '@/components/ide/ShareProjectDialog.vue';
 const route = useRoute();
 const router = useRouter();
 const ide = useIdeStore();
+const run = useRunStore();
 const authStore = useAuthStore();
 const { trigger } = useSnackbar();
 
@@ -47,6 +50,10 @@ const roleLabel = computed(() => {
     help: inspected('helpRequest'),
   }[userRole];
 });
+
+const needsCompilation = computed(() => !ide.project.language.startsWith('Python'));
+const separateCompile = computed(() => needsCompilation.value && ide.config.separateCompileAndRun === true);
+const runProgram = () => (needsCompilation.value ? run.compileAndRun() : run.compile());
 
 const openFiles = computed(() => ide.openFileIds.map(ide.getFile).filter(Boolean));
 
@@ -87,6 +94,7 @@ const openViewFiles = () => {
 
 const loadProject = async () => {
   loading.value = true;
+  run.reset();
 
   try {
     await ide.load(route);
@@ -115,6 +123,7 @@ const save = async () => {
 const resetToOriginal = async () => {
   try {
     await ide.resetToOriginal();
+    run.diagnostics = {};
     resetDialog.value = false;
     trigger('info', 'Original wiederhergestellt (noch nicht gespeichert)');
   } catch {
@@ -144,6 +153,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  run.reset();
   window.removeEventListener('beforeunload', onBeforeUnload);
   document.removeEventListener('fullscreenchange', onFullscreenChange);
 });
@@ -247,6 +257,42 @@ watch(() => route.path, loadProject, { immediate: true });
           />
         </template>
 
+        <!-- Run -->
+        <template v-if="!ide.isActionHidden('compile')">
+          <v-divider vertical class="mx-1" />
+          <v-btn
+            v-if="separateCompile"
+            color="warning"
+            variant="flat"
+            size="small"
+            prepend-icon="mdi-cog-outline"
+            :disabled="run.isRunning"
+            @click="run.compile"
+          >
+            Compile
+          </v-btn>
+          <v-btn
+            color="warning"
+            variant="flat"
+            size="small"
+            prepend-icon="mdi-play"
+            :disabled="run.isRunning"
+            @click="separateCompile ? run.run() : runProgram()"
+          >
+            Run
+          </v-btn>
+          <v-btn
+            v-if="run.isRunning"
+            color="error"
+            variant="flat"
+            size="small"
+            prepend-icon="mdi-stop"
+            @click="run.stop"
+          >
+            Stop
+          </v-btn>
+        </template>
+
         <v-spacer />
 
         <!-- Project title -->
@@ -313,9 +359,8 @@ watch(() => route.path, loadProject, { immediate: true });
               </div>
             </pane>
 
-            <!-- shortcut: static output until the run pipeline in milestone 3 -->
             <pane size="25">
-              <div class="ide-output pa-2 h-100 overflow-y-auto">This will display the output.</div>
+              <OutputPanel />
             </pane>
           </splitpanes>
         </pane>
@@ -349,10 +394,3 @@ watch(() => route.path, loadProject, { immediate: true });
     </AppDialog>
   </template>
 </template>
-
-<style scoped>
-.ide-output {
-  font-family: monospace;
-  white-space: pre-wrap;
-}
-</style>

@@ -55,17 +55,16 @@ if (proxyMantra) {
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
 
-// set configuration for settings
+// set configuration for settings (kept for the login check of WebSocket upgrades)
+let sessionMiddleware;
 if (env === 'test') {
   // when testing we don't want to use the mongo store but in-memory store for sessions
-  app.use(
-    session({
-      name: config.sessionSettings.name,
-      secret: config.sessionSettings.secret,
-      resave: true,
-      saveUninitialized: true,
-    }),
-  );
+  sessionMiddleware = session({
+    name: config.sessionSettings.name,
+    secret: config.sessionSettings.secret,
+    resave: true,
+    saveUninitialized: true,
+  });
 } else {
   // connect to mongo db for logging storage
   mongoose.connect(config.mongo.uri, config.mongo.options).then(() => {
@@ -73,24 +72,23 @@ if (env === 'test') {
   });
 
   // by default we persist sessions using the Mongo database
-  app.use(
-    session({
-      name: config.sessionSettings.cookieName,
-      secret: config.sessionSettings.secret,
-      resave: false,
-      saveUninitialized: false,
-      cookie: {
-        maxAge: 14 * 24 * 60 * 60 * 1000, // 14 days
-      },
-      store: MongoStore.create({
-        mongoUrl: config.sessionSettings.uri,
-        ttl: 14 * 24 * 60 * 60, // 14 days
-        autoRemove: 'native',
-        collectionName: 'sessions',
-      }),
+  sessionMiddleware = session({
+    name: config.sessionSettings.cookieName,
+    secret: config.sessionSettings.secret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      maxAge: 14 * 24 * 60 * 60 * 1000, // 14 days
+    },
+    store: MongoStore.create({
+      mongoUrl: config.sessionSettings.uri,
+      ttl: 14 * 24 * 60 * 60, // 14 days
+      autoRemove: 'native',
+      collectionName: 'sessions',
     }),
-  );
+  });
 }
+app.use(sessionMiddleware);
 
 //use passport session
 app.use(passport.initialize());
@@ -105,14 +103,23 @@ var wsLoadBalancer = httpProxy.createProxyServer({
   target: 'ws://' + config.mantra.ip + ':' + config.mantra.port,
   changeOrigin: true,
 });
-// Intercept upgrade events (from http to WS) and forward the to docker daemon
+// Only the output streams of Mantra containers, never other Docker API paths
+const streamPath = /^\/containers\/[0-9a-f]{64}\/attach\/ws$/;
+const rejectUpgrade = (socket, status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+
+// Intercept upgrade events (from http to WS) and forward them to Mantra, only for logged-in users
 server.on('upgrade', function (req, socket, head) {
-  var urlObject = url.parse(req.url, true);
-  var mantraNode = urlObject.query.mantra;
+  if (!streamPath.test(req.url.split('?')[0])) return rejectUpgrade(socket, '404 Not Found');
 
-  req.headers.cookie = 'CoboMantraId=' + mantraNode;
+  sessionMiddleware(req, {}, () => {
+    // The test server (ENABLE_PROXY, VPN only) streams to local development, which has no session there
+    if (!proxyMantra && !req.session?.passport?.user) return rejectUpgrade(socket, '401 Unauthorized');
 
-  wsLoadBalancer.ws(req, socket, head);
+    // Plain node names only, a line break in the header crashes the process
+    const mantraNode = String(url.parse(req.url, true).query.mantra ?? '').replace(/[^\w-]/g, '');
+    req.headers.cookie = 'CoboMantraId=' + mantraNode;
+    wsLoadBalancer.ws(req, socket, head);
+  });
 });
 
 // listen to error

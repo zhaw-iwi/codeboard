@@ -1,9 +1,10 @@
 import { completeAnyWord, completeFromList, ifNotIn, snippetCompletion as snippet } from '@codemirror/autocomplete';
+import { EditorState } from '@codemirror/state';
 import { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { javaLanguage } from '@codemirror/lang-java';
 import { jsonParseLinter } from '@codemirror/lang-json';
-import { linter } from '@codemirror/lint';
+import { linter, diagnosticCount, forEachDiagnostic, setDiagnosticsEffect } from '@codemirror/lint';
 import * as themeExports from '@uiw/codemirror-themes-all';
 
 // Theme extensions by name, without the style exports
@@ -69,3 +70,25 @@ export const javaCompletion = [
   }),
   javaLanguage.data.of({ autocomplete: completeAnyWord }),
 ];
+
+// Editing a line removes its compiler errors, the others move with the text
+export const clearEditedErrors = EditorState.transactionExtender.of((tr) => {
+  if (!tr.docChanged || !diagnosticCount(tr.startState)) return null;
+
+  const editedLines = new Set();
+  tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    for (let line = tr.newDoc.lineAt(fromB).number; line <= tr.newDoc.lineAt(toB).number; line++) {
+      editedLines.add(line);
+    }
+  });
+
+  const kept = [];
+  forEachDiagnostic(tr.startState, (diagnostic, from, to) => {
+    const mappedFrom = tr.changes.mapPos(from, 1);
+    if (editedLines.has(tr.newDoc.lineAt(mappedFrom).number)) return;
+    kept.push({ ...diagnostic, from: mappedFrom, to: Math.max(mappedFrom, tr.changes.mapPos(to, -1)) });
+  });
+
+  // Positions of the new document
+  return { effects: setDiagnosticsEffect.of(kept) };
+});

@@ -752,26 +752,24 @@ var runActionOnProject = function (req, res) {
   _runActionOnProject(req, res);
 };
 
-const startContainer = function startContainer(req, res, next) {
-  mantraSrv
-    .startContainer(req.url, req.params.mantraId, req.params.containerId)
-    .then(function (result) {
-      res.status(res.statusCode).json({ msg: res.msg });
-    })
-    .catch(function (err) {
-      res.sendStatus(err.statusCode);
-    });
+const startContainer = async function (req, res) {
+  try {
+    await mantraSrv.startContainer(req.url, req.params.mantraId, req.params.containerId);
+    res.status(200).json({ msg: 'Container started.' });
+  } catch (err) {
+    // no status code: Mantra not reachable
+    res.status(err.statusCode ?? 500).json({ msg: 'The container could not be started.' });
+  }
 };
 
-const stopContainer = function stopContainer(req, res, next) {
-  mantraSrv
-    .stopContainer(req.url, req.params.mantraId, req.params.containerId)
-    .then(function (result) {
-      res.status(res.statusCode).json({ msg: res.msg });
-    })
-    .catch(function (err) {
-      res.status(err.statusCode).json({ msg: 'Error' });
-    });
+const stopContainer = async function (req, res) {
+  try {
+    await mantraSrv.stopContainer(req.url, req.params.mantraId, req.params.containerId);
+    res.status(200).json({ msg: 'Container stopped.' });
+  } catch (err) {
+    // no status code: Mantra not reachable
+    res.status(err.statusCode ?? 500).json({ msg: 'The container could not be stopped.' });
+  }
 };
 
 /**
