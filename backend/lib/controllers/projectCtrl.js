@@ -675,7 +675,7 @@ const _runActionOnProject = function (req, res) {
           })
           .catch(function (err) {
             logSrv.addActionLog(req, start, data, ' error testing ' + JSON.stringify(err));
-            res.send(500, err);
+            res.status(500).send(err);
           });
         break;
 

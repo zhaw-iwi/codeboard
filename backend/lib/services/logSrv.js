@@ -261,22 +261,22 @@ var showCompilationPerDayLogs = function (startDate, endDate, projectId, res) {
                 })
                 .catch(function (err) {
                   console.log('Error DB');
-                  res.send(404);
+                  res.sendStatus(500);
                 });
             })
             .catch(function (err) {
               console.log('Error DB');
-              res.send(404);
+              res.sendStatus(500);
             });
         })
         .catch(function (err) {
           console.log('Error DB');
-          res.send(404);
+          res.sendStatus(500);
         });
     })
     .catch(function (err) {
       console.log('Error DB');
-      res.send(404);
+      res.sendStatus(500);
     });
 };
 
@@ -341,12 +341,12 @@ var showCompilerActivityPerProject = function (projectId, startDate, endDate, re
         })
         .catch(function (err) {
           console.log('Error DB');
-          res.send(404);
+          res.sendStatus(500);
         });
     })
     .catch(function (err) {
       console.log('Error DB');
-      res.send(404);
+      res.sendStatus(500);
     });
 };
 
@@ -390,7 +390,7 @@ var showProjectAccessPerProject = function (projectId, startDate, endDate, res) 
     })
     .catch(function (err) {
       console.log('Error DB');
-      res.send(404);
+      res.sendStatus(500);
     });
 };
 
@@ -431,7 +431,7 @@ var showSubmitPerProject = function (projectId, startDate, endDate, res) {
     })
     .catch(function (err) {
       console.log('Error DB');
-      res.send(404);
+      res.sendStatus(500);
     });
 };
 
@@ -467,7 +467,7 @@ var showProjectAccessPerDayLogs = function (startDate, endDate, projectId, res) 
     })
     .catch(function (err) {
       console.log('Error DB');
-      res.send(404);
+      res.sendStatus(500);
     });
 };
 

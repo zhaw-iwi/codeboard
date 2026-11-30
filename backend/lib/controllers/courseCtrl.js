@@ -123,11 +123,12 @@ const getCourse = function (req, res) {
         course.dataValues.userRole = 'owner';
         res.status(200).json(course);
       } else {
-        res.send(404, { message: 'The course does not exist.' });
+        res.status(404).json({ message: 'The course does not exist.' });
       }
     })
     .catch(function (err) {
       console.log(err);
+      res.sendStatus(500);
     });
 };
 
