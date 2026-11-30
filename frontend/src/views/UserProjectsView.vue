@@ -6,12 +6,14 @@ import { useAuthStore } from '@/stores/auth';
 import { useListFilter } from '@/composables/useListFilter';
 import ListFilterBar from '@/components/ListFilterBar.vue';
 import ProjectCard from '@/components/ProjectCard.vue';
+import NewProjectDialog from '@/components/NewProjectDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 
 const user = ref(null);
+const newProjectDialog = ref(false);
 const { search, sortBy, filtered: filteredProjects } = useListFilter(() => user.value?.ownerSet, 'projectname');
 
 const isSelf = computed(() => authStore.user?.username === route.params.username);
@@ -36,12 +38,20 @@ watch(() => route.params.username, loadProjects, { immediate: true });
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
       <h1 class="text-h4">{{ isSelf ? 'Own projects' : `Projects of ${user.username}` }}</h1>
       <v-spacer />
-      <v-btn v-if="isSelf" color="success" to="/projects/new" prepend-icon="mdi-plus">Create new project</v-btn>
+      <v-btn v-if="isSelf" color="success" prepend-icon="mdi-plus" @click="newProjectDialog = true">
+        Create new project
+      </v-btn>
     </div>
 
     <ListFilterBar v-if="user.ownerSet.length" v-model:search="search" v-model:sort-by="sortBy" />
 
-    <v-empty-state v-if="!user.ownerSet.length" icon="mdi-folder-outline" title="No projects found" />
+    <v-empty-state
+      v-if="!user.ownerSet.length"
+      icon="mdi-folder-outline"
+      title="No projects found"
+      :action-text="isSelf ? 'Create new project' : undefined"
+      @click:action="newProjectDialog = true"
+    />
     <v-empty-state v-else-if="!filteredProjects.length" icon="mdi-magnify" title="No projects match your search" />
 
     <!-- Project cards -->
@@ -75,6 +85,8 @@ watch(() => route.params.username, loadProjects, { immediate: true });
         </v-col>
       </v-row>
     </template>
+
+    <NewProjectDialog v-if="isSelf" v-model="newProjectDialog" />
   </v-container>
 
   <v-progress-linear v-else indeterminate color="primary" />
