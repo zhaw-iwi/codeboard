@@ -92,52 +92,52 @@ const getProjectSettings = function (req, res) {
  * Returns a full project, i.e. including the files that belong to it, for displaying in the IDE.
  * Assumes: the projectId in the route is valid
  */
-const getFullProject = function (req, res) {
-  // extract the id from the route
-  var projectId = req.params.projectId;
+const getFullProject = async function (req, res) {
+  try {
+    // extract the id from the route
+    const projectId = req.params.projectId;
 
-  // extract the course id from the url parameters
-  var courseId = parseInt(req.query.courseId);
+    // extract the course id from the url parameters
+    const courseId = parseInt(req.query.courseId);
 
-  // if project id doesn't exist, show 404
-  return db.Project.findOne({
-    where: { id: projectId },
-    attributes: ['id', 'projectname', 'language', 'description', 'lastUId', 'isSubmissionAllowed'],
-    include: [
-      {
-        model: db.Course,
-        as: 'courseSet',
-        attributes: ['coursename', 'contextId', 'description', 'id'],
-        through: { attributes: [] },
-        include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
-      },
-      { model: db.File, as: 'fileSet', required: false },
-      { model: db.File, as: 'configFile', where: { filename: 'codeboard.json' }, required: false }, // todo falls wir Konfiguration künftig ersetzen, hier Foreign-Table (bsp. `options`) laden (Janick, 16.01.20)
-      { model: db.File, as: 'projectDescription', where: { filename: 'projectDescription.html' }, required: false },
-      { model: db.File, as: 'sampleSolution', where: { filename: 'sampleSolution.html' }, required: false },
-    ],
-  })
-    .then(function (prj) {
-      if (prj === null) res.status(404).json({ message: 'The project does not exist.' });
-      else {
-        /* logging */
-        logSrv.addPageLog(logSrv.events.openFullProjectEvent(req));
-        /* end of logging */
-
-        // set the role of the user
-        prj.dataValues.userRole = 'owner';
-
-        // if a course id is set we copy into 'course'
-        if (req.query.courseId && prj.courseSet.length > 0) {
-          prj.dataValues.course = prj.courseSet.find((course) => course.id === courseId);
-        }
-
-        res.status(200).json(prj);
-      }
-    })
-    .catch(function (err) {
-      console.log(err);
+    const prj = await db.Project.findOne({
+      where: { id: projectId },
+      attributes: ['id', 'projectname', 'language', 'description', 'lastUId', 'isSubmissionAllowed'],
+      include: [
+        {
+          model: db.Course,
+          as: 'courseSet',
+          attributes: ['coursename', 'contextId', 'description', 'id'],
+          through: { attributes: [] },
+          include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
+        },
+        { model: db.File, as: 'fileSet', required: false },
+        { model: db.File, as: 'configFile', where: { filename: 'codeboard.json' }, required: false },
+        { model: db.File, as: 'projectDescription', where: { filename: 'projectDescription.html' }, required: false },
+        { model: db.File, as: 'sampleSolution', where: { filename: 'sampleSolution.html' }, required: false },
+      ],
     });
+
+    // if project id doesn't exist, show 404
+    if (prj === null) return res.status(404).json({ message: 'The project does not exist.' });
+
+    /* logging */
+    logSrv.addPageLog(logSrv.events.openFullProjectEvent(req));
+    /* end of logging */
+
+    // set the role of the user
+    prj.dataValues.userRole = 'owner';
+
+    // if a course id is set we copy into 'course'
+    if (req.query.courseId && prj.courseSet.length > 0) {
+      prj.dataValues.course = prj.courseSet.find((course) => course.id === courseId);
+    }
+
+    res.status(200).json(prj);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching project data.' });
+  }
 };
 
 /**
@@ -174,8 +174,8 @@ const getLimitedProject = async function (req, res) {
           through: { attributes: [] },
           include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
         },
-        { model: db.File, as: 'fileSet', where: { isHidden: false } },
-        { model: db.File, as: 'configFile', where: { filename: 'codeboard.json' } },
+        { model: db.File, as: 'fileSet', where: { isHidden: false }, required: false },
+        { model: db.File, as: 'configFile', where: { filename: 'codeboard.json' }, required: false },
         { model: db.File, as: 'projectDescription', where: { filename: 'projectDescription.html' }, required: false },
       ],
     };
@@ -261,55 +261,59 @@ const getSampleSolution = async function (req, res) {
  * Assume: valid projectId
  * Assume: user is authenticated
  */
-const getUserProject = function (req, res) {
+const getUserProject = async function (req, res) {
   // Note: we actually don't use the :username from the Url.
   // The user is identified via the authorization cookie.
   // That also gives us direct access to the user's id which we use to lookup the user's version of the project.
 
-  var projectId = req.params.projectId;
-  var userId = req.user.id;
+  const projectId = req.params.projectId;
+  const userId = req.user.id;
 
   // extract course id or get default value.
-  var courseId = req.query.courseId || -1;
+  const courseId = req.query.courseId || -1;
 
-  return db.UserProject.findOne({
-    where: { projectId: projectId, userId: userId, courseId: courseId },
-    include: [
-      {
-        model: db.Course,
-        as: 'course',
-        attributes: ['id', 'coursename'],
-        include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
-      },
-    ],
-  }).then(function (userProject) {
-    if (userProject) {
-      // check for successful submission
-      db.Submission.findOne({
-        where: { projectId: projectId, userId: userId, testResult: 1, courseId: courseId < 0 ? null : courseId },
-        order: [['createdAt', 'DESC']],
-      }).then(function (submission) {
-        var userFiles = JSON.parse(userProject.files);
-        // remove the sampleSolution from the files array > to do: redundant check because of existing users sample solution is still stored in userprojects table
-        userFiles = userFiles.filter((file) => file.filename !== 'sampleSolution.html');
+  try {
+    const userProject = await db.UserProject.findOne({
+      where: { projectId: projectId, userId: userId, courseId: courseId },
+      include: [
+        {
+          model: db.Course,
+          as: 'course',
+          attributes: ['id', 'coursename'],
+          include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
+        },
+      ],
+    });
 
-        // send back the user's version of the project
-        res.status(200).json({
-          project: {
-            lastUId: userProject.lastUId,
-            userProjectId: userProject.id,
-          },
-          course: userProject.course,
-          files: userFiles,
-          projectCompleted: !!submission,
-          lastSubmissionHasReview: !!(submission && submission.hasCodeReview),
-        });
-      });
-    } else {
-      // no project found, so we return a 404
-      res.status(404).json({ msg: "The current user doesn't have a version stored for project " + projectId });
+    // no project found, so we return a 404
+    if (!userProject) {
+      return res.status(404).json({ msg: "The current user doesn't have a version stored for project " + projectId });
     }
-  });
+
+    // check for successful submission
+    const submission = await db.Submission.findOne({
+      where: { projectId: projectId, userId: userId, testResult: 1, courseId: courseId < 0 ? null : courseId },
+      order: [['createdAt', 'DESC']],
+    });
+
+    // remove the sampleSolution from the files array > to do: redundant check because of existing users sample solution is still stored in userprojects table
+    const userFiles = JSON.parse(userProject.files).filter((file) => file.filename !== 'sampleSolution.html');
+
+    // send back the user's version of the project
+    res.status(200).json({
+      project: {
+        lastUId: userProject.lastUId,
+        userProjectId: userProject.id,
+      },
+      course: userProject.course,
+      files: userFiles,
+      projectCompleted: !!submission,
+      lastSubmissionHasReview: !!(submission && submission.hasCodeReview),
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching the user version of the project.' });
+  }
 };
 
 /**
