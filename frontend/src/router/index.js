@@ -19,8 +19,7 @@ const router = createRouter({
           path: 'users/:username',
           children: [
             { name: 'UserProjects', path: '', component: () => import('@/views/UserProjectsView.vue') },
-            { name: 'UserOverview', path: 'overview', component: Placeholder },
-            { name: 'UserSettings', path: 'settings', component: Placeholder },
+            { name: 'UserOverview', path: 'overview', component: () => import('@/views/UserOverviewView.vue') },
             { name: 'UserCourses', path: 'courses', component: () => import('@/views/UserCoursesView.vue') },
             { name: 'UserCourseProjects', path: 'courses/:courseId/projects', component: () => import('@/views/UserCourseProjectsView.vue') },
             { name: 'UserImages', path: 'images', component: Placeholder },
@@ -71,15 +70,13 @@ router.beforeEach(async (to) => {
   // Refresh the session
   await authStore.fetchCurrentUser();
 
-  const isRegisteredUser = authStore.user?.role === 'user';
-
   // Redirect registered users away from the login page
-  if (to.name === 'Login' && isRegisteredUser) {
+  if (to.name === 'Login' && authStore.isRegisteredUser) {
     return to.query.redirect || { name: 'UserProjects', params: { username: authStore.user.username } };
   }
 
   // LTI users only get the IDE, guests only the public pages
-  const isAllowed = to.meta.public || isRegisteredUser || (to.meta.lti && authStore.isAuthenticated);
+  const isAllowed = to.meta.public || authStore.isRegisteredUser || (to.meta.lti && authStore.isAuthenticated);
   if (!isAllowed) {
     return { name: 'Login', query: { redirect: to.fullPath } };
   }
