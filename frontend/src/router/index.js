@@ -43,7 +43,7 @@ const router = createRouter({
             {
               name: 'ProjectVersions',
               path: ':projectId/:versionType(userprojects|submissions|helprequests)',
-              component: Placeholder,
+              component: () => import('@/views/VersionsView.vue'),
             },
           ],
         },
@@ -60,12 +60,12 @@ const router = createRouter({
             {
               name: 'CourseVersions',
               path: ':courseId/:versionType(userprojects|submissions|helprequests)',
-              component: Placeholder,
+              component: () => import('@/views/VersionsView.vue'),
             },
             {
               name: 'CourseProjectVersions',
               path: ':courseId/projects/:projectId/:versionType(userprojects|submissions|helprequests)',
-              component: Placeholder,
+              component: () => import('@/views/VersionsView.vue'),
             },
           ],
         },
