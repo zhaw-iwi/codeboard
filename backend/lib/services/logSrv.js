@@ -131,38 +131,6 @@ var addPageLog = function (log) {
 };
 
 /**
- * Show all the details of the page view and compilation logs.
- * It returns two arrays: compilerLogs and pageLogs
- * @param res
- */
-var showAllLogs = function (res, limit) {
-  var result = {};
-  compilerModel
-    .find()
-    .sort({ startTime: -1 }) //Sort by Date Added DESC
-    .limit(limit)
-    .then(function (compilerLogs) {
-      result.compilerLogs = compilerLogs;
-      pageViewModel
-        .find()
-        .sort({ date: -1 }) //Sort by Date Added DESC
-        .limit(limit)
-        .then(function (pageLogs) {
-          result.pageLogs = pageLogs;
-          res.send(result);
-        })
-        .catch(function (err) {
-          console.log('Error DB');
-          res.send(404);
-        });
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-/**
  * Show a summary of the compilation logs aggregated per day.
  * If projectId is undefined, it gets the summary for all projects, otherwise
  * it gets the summary for the 'projectId'
@@ -177,73 +145,42 @@ var showCompilationPerDayLogs = function (startDate, endDate, projectId, res) {
   var inputEndDate = new Date(endDate1.toISOString());
 
   var result = {};
-  var filterCompiler, filterRun, filterTest, filterTool;
-  if (projectId == undefined) {
-    filterCompiler = {
-      $match: { $and: [{ action: 'compile' }, { endTime: { $gte: inputStartDate, $lte: inputEndDate } }] },
-    };
-    filterRun = {
-      $match: {
-        $and: [
-          { action: 'run' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } }, //{ $gte: 1, $lt: 8 }
-        ],
-      },
-    };
-    filterTest = {
-      $match: {
-        $and: [
-          { action: 'test' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } }, //{ $gte: 1, $lt: 8 }
-        ],
-      },
-    };
-    filterTool = {
-      $match: {
-        $and: [
-          { action: 'tool' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } }, //{ $gte: 1, $lt: 8 }
-        ],
-      },
-    };
-  } else {
-    filterCompiler = {
-      $match: {
-        $and: [
-          { action: 'compile' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
-          { projectId: parseInt(projectId) },
-        ],
-      },
-    };
-    filterRun = {
-      $match: {
-        $and: [
-          { action: 'run' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
-          { projectId: parseInt(projectId) },
-        ],
-      },
-    };
-    filterTest = {
-      $match: {
-        $and: [
-          { action: 'test' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
-          { projectId: parseInt(projectId) },
-        ],
-      },
-    };
-    filterTool = {
-      $match: {
-        $and: [
-          { action: 'tool' },
-          { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
-          { projectId: parseInt(projectId) },
-        ],
-      },
-    };
-  }
+  const filterCompiler = {
+    $match: {
+      $and: [
+        { action: 'compile' },
+        { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
+        { projectId: parseInt(projectId) },
+      ],
+    },
+  };
+  const filterRun = {
+    $match: {
+      $and: [
+        { action: 'run' },
+        { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
+        { projectId: parseInt(projectId) },
+      ],
+    },
+  };
+  const filterTest = {
+    $match: {
+      $and: [
+        { action: 'test' },
+        { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
+        { projectId: parseInt(projectId) },
+      ],
+    },
+  };
+  const filterTool = {
+    $match: {
+      $and: [
+        { action: 'tool' },
+        { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
+        { projectId: parseInt(projectId) },
+      ],
+    },
+  };
   compilerModel
     .aggregate([
       filterCompiler,
@@ -346,112 +283,6 @@ var showCompilationPerDayLogs = function (startDate, endDate, projectId, res) {
 /**
  * Show a summary of the compilation logs aggregated per hour (and day)
  */
-var showCompilationPerHourLogs = function (res) {
-  var result = {};
-  compilerModel
-    .aggregate([
-      { $match: { action: 'compile' } },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$startTime' },
-            month: { $month: '$startTime' },
-            day: { $dayOfMonth: '$startTime' },
-            hour: { $hour: '$startTime' },
-          },
-          totalTime: { $sum: '$time' },
-          averageTime: { $avg: '$time' },
-          min: { $min: '$time' },
-          max: { $max: '$time' },
-          count: { $sum: 1 },
-        },
-      },
-    ])
-    .then(function (compilerLogs) {
-      result.compilerLogs = compilerLogs;
-      compilerModel
-        .aggregate([
-          { $match: { action: 'run' } },
-          {
-            $group: {
-              _id: {
-                year: { $year: '$startTime' },
-                month: { $month: '$startTime' },
-                day: { $dayOfMonth: '$startTime' },
-                hour: { $hour: '$startTime' },
-              },
-              totalTime: { $sum: '$time' },
-              averageTime: { $avg: '$time' },
-              min: { $min: '$time' },
-              max: { $max: '$time' },
-              count: { $sum: 1 },
-            },
-          },
-        ])
-        .then(function (compilerLogs) {
-          result.compilerRunLogs = compilerLogs;
-          res.send(result);
-        })
-        .catch(function (err) {
-          console.log('Error DB');
-          res.send(404);
-        });
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-/**
- * Show a summary of the compilation logs aggregated per hour (and day)
- */
-var showCompilerActivityPerUser = function (res) {
-  var result = {};
-  compilerModel
-    .aggregate([
-      { $match: { action: 'compile' } },
-      {
-        $group: {
-          _id: '$userName',
-          lastDate: { $last: '$startTime' },
-          lastProject: { $last: '$projectId' },
-          countProjectAccess: { $sum: 1 },
-        },
-      },
-    ])
-    .then(function (compilerLogs) {
-      result.compilerLogs = compilerLogs;
-      compilerModel
-        .aggregate([
-          { $match: { action: 'run' } },
-          {
-            $group: {
-              _id: '$userName',
-              lastDate: { $last: '$startTime' },
-              lastProject: { $last: '$projectId' },
-              countProjectAccess: { $sum: 1 },
-            },
-          },
-        ])
-        .then(function (compilerRunLogs) {
-          result.compilerRunLogs = compilerRunLogs;
-          res.send(result);
-        })
-        .catch(function (err) {
-          console.log('Error DB');
-          res.send(404);
-        });
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-/**
- * Show a summary of the compilation logs aggregated per hour (and day)
- */
 var showCompilerActivityPerProject = function (projectId, startDate, endDate, res) {
   var startDate1 = new Date(startDate);
   var endDate1 = new Date(endDate);
@@ -512,33 +343,6 @@ var showCompilerActivityPerProject = function (projectId, startDate, endDate, re
           console.log('Error DB');
           res.send(404);
         });
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-/**
- * Show a summary of the project access for a all projects, grouped by user
- */
-var showProjectAccessPerUser = function (res) {
-  var result = {};
-  pageViewModel
-    .aggregate([
-      { $match: { $or: [{ pageCode: '11' }, { pageCode: '9' }] } },
-      {
-        $group: {
-          _id: '$userName',
-          lastDate: { $last: '$date' },
-          lastProject: { $last: '$projectId' },
-          countProjectAccess: { $sum: 1 },
-        },
-      },
-    ])
-    .then(function (projectAccess) {
-      result.projectAccess = projectAccess;
-      res.send(result);
     })
     .catch(function (err) {
       console.log('Error DB');
@@ -631,30 +435,6 @@ var showSubmitPerProject = function (projectId, startDate, endDate, res) {
     });
 };
 
-var showSubmitPerUserLogs = function (res) {
-  var result = {};
-  pageViewModel
-    .aggregate([
-      { $match: { pageCode: '16' } },
-      {
-        $group: {
-          _id: '$userName',
-          lastDate: { $last: '$date' },
-          lastProject: { $last: '$projectId' },
-          countProjectAccess: { $sum: 1 },
-        },
-      },
-    ])
-    .then(function (submissions) {
-      result.submitLogs = submissions;
-      res.send(result);
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
 var showProjectAccessPerDayLogs = function (startDate, endDate, projectId, res) {
   var startDate1 = new Date(startDate);
   var endDate1 = new Date(endDate);
@@ -663,20 +443,13 @@ var showProjectAccessPerDayLogs = function (startDate, endDate, projectId, res) 
 
   var inputStartDate = new Date(startDate1.toISOString());
   var inputEndDate = new Date(endDate1.toISOString());
-  var filter;
-  if (projectId == undefined) {
-    filter = {
-      $and: [{ $or: [{ pageCode: '11' }, { pageCode: '9' }] }, { date: { $gte: inputStartDate, $lte: inputEndDate } }],
-    };
-  } else {
-    filter = {
-      $and: [
-        { $or: [{ pageCode: '11' }, { pageCode: '9' }] },
-        { date: { $gte: inputStartDate, $lte: inputEndDate } },
-        { projectId: projectId },
-      ],
-    };
-  }
+  const filter = {
+    $and: [
+      { $or: [{ pageCode: '11' }, { pageCode: '9' }] },
+      { date: { $gte: inputStartDate, $lte: inputEndDate } },
+      { projectId: projectId },
+    ],
+  };
   var result = {};
   pageViewModel
     .aggregate([
@@ -690,278 +463,6 @@ var showProjectAccessPerDayLogs = function (startDate, endDate, projectId, res) 
     ])
     .then(function (accesses) {
       result.projectAccessPerDay = accesses;
-      res.send(result);
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-var showActiveProjectPerDayLogs = function (startDate, endDate, res) {
-  var startDate1 = new Date(startDate);
-  var endDate1 = new Date(endDate);
-  startDate1.setHours(0, 0, 0, 0);
-  endDate1.setHours(23, 59, 59, 59);
-
-  var inputStartDate = new Date(startDate1.toISOString());
-  var inputEndDate = new Date(endDate1.toISOString());
-  var filter = {
-    $and: [{ $or: [{ pageCode: '11' }, { pageCode: '9' }] }, { date: { $gte: inputStartDate, $lte: inputEndDate } }],
-  };
-
-  var result = {};
-  pageViewModel
-    .aggregate([
-      { $match: filter },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$date' },
-            month: { $month: '$date' },
-            day: { $dayOfMonth: '$date' },
-            projectId: '$projectId',
-          },
-        },
-      },
-      { $group: { _id: { year: '$_id.year', month: '$_id.month', day: '$_id.day' }, count: { $sum: 1 } } },
-    ])
-    .then(function (accesses) {
-      result.activeProjectPerDay = accesses;
-      res.send(result);
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-var showCompilationsPerLanguage = function (startDate, endDate, res) {
-  var startDate1 = new Date(startDate);
-  var endDate1 = new Date(endDate);
-  startDate1.setHours(0, 0, 0, 0);
-  endDate1.setHours(23, 59, 59, 59);
-
-  var inputStartDate = new Date(startDate1.toISOString());
-  var inputEndDate = new Date(endDate1.toISOString());
-
-  var result = {};
-  // calculate compilations and run per language
-  compilerModel
-    .aggregate([
-      {
-        $match: {
-          $and: [
-            { $or: [{ action: 'compile' }, { action: 'run' }] },
-            { startTime: { $gte: inputStartDate, $lte: inputEndDate } },
-          ],
-        },
-      },
-      {
-        $group: {
-          _id: '$language',
-          count: { $sum: 1 },
-        },
-      },
-    ])
-    .then(function (compLanguages) {
-      result.languageLogs = compLanguages; // calculate compilations only per language
-      compilerModel
-        .aggregate([
-          { $match: { $and: [{ action: 'compile' }, { startTime: { $gte: inputStartDate, $lte: inputEndDate } }] } },
-          {
-            $group: {
-              _id: '$language',
-              count: { $sum: 1 },
-            },
-          },
-        ])
-        .then(function (compOnlyLanguages) {
-          result.languageCompilationLogs = compOnlyLanguages; // calculate runs only per language
-          compilerModel
-            .aggregate([
-              { $match: { $and: [{ action: 'run' }, { startTime: { $gte: inputStartDate, $lte: inputEndDate } }] } },
-              {
-                $group: {
-                  _id: '$language',
-                  count: { $sum: 1 },
-                },
-              },
-            ])
-            .then(function (runOnlyLanguages) {
-              result.languageRunLogs = runOnlyLanguages;
-              res.send(result);
-            })
-            .catch(function (err) {
-              console.log('Error DB');
-              res.send(404);
-            });
-        })
-        .catch(function (err) {
-          console.log('Error DB');
-          res.send(404);
-        });
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-var showCompilationsErrors = function (startDate, endDate, res) {
-  var startDate1 = new Date(startDate);
-  var endDate1 = new Date(endDate);
-  startDate1.setHours(0, 0, 0, 0);
-  endDate1.setHours(23, 59, 59, 59);
-
-  var inputStartDate = new Date(startDate1.toISOString());
-  var inputEndDate = new Date(endDate1.toISOString());
-
-  var result = {};
-  // calculate compilations errors: number of normal compilation, number of slow compilations, number of too slow compilation, and number of errors
-  // normal compilations
-  compilerModel
-    .aggregate([
-      {
-        $match: {
-          $and: [
-            { action: 'compile' },
-            { time: { $gte: 1, $lt: 8 } },
-            { startTime: { $gte: inputStartDate, $lte: inputEndDate } },
-          ],
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          count: { $sum: 1 },
-        },
-      },
-    ])
-    .then(function (normalCompLanguages) {
-      result.normal = normalCompLanguages[0] !== undefined ? normalCompLanguages[0].count : 0;
-
-      // slow compilations
-      compilerModel
-        .aggregate([
-          {
-            $match: {
-              $and: [
-                { action: 'compile' },
-                { time: { $gte: 8, $lt: 12 } },
-                { startTime: { $gte: inputStartDate, $lte: inputEndDate } },
-              ],
-            },
-          },
-          {
-            $group: {
-              _id: null,
-              count: { $sum: 1 },
-            },
-          },
-        ])
-        .then(function (slowCompLanguages) {
-          result.slow = slowCompLanguages[0] !== undefined ? slowCompLanguages[0].count : 0;
-
-          // too slow compilations
-          compilerModel
-            .aggregate([
-              {
-                $match: {
-                  $and: [
-                    { action: 'compile' },
-                    { time: { $gte: 12 } },
-                    { startTime: { $gte: inputStartDate, $lte: inputEndDate } },
-                  ],
-                },
-              },
-              {
-                $group: {
-                  _id: null,
-                  count: { $sum: 1 },
-                },
-              },
-            ])
-            .then(function (tooSlowCompLanguages) {
-              result.tooSlow = tooSlowCompLanguages[0] !== undefined ? tooSlowCompLanguages[0].count : 0;
-
-              // error compilations
-              compilerModel
-                .aggregate([
-                  {
-                    $match: {
-                      $and: [
-                        { action: 'compile' },
-                        { time: { $lt: 1 } },
-                        { startTime: { $gte: inputStartDate, $lte: inputEndDate } },
-                      ],
-                    },
-                  },
-                  {
-                    $group: {
-                      _id: null,
-                      count: { $sum: 1 },
-                    },
-                  },
-                ])
-                .then(function (errorCompLanguages) {
-                  result.error = errorCompLanguages[0] !== undefined ? errorCompLanguages[0].count : 0;
-                  res.send(result);
-                })
-                .catch(function (err) {
-                  console.log('Error DB');
-                  res.send(404);
-                });
-            })
-            .then(function (err) {
-              console.log('Error DB');
-              res.send(404);
-            });
-        })
-        .catch(function (err) {
-          console.log('Error DB');
-          res.send(404);
-        });
-    })
-    .catch(function (err) {
-      console.log('Error DB');
-      res.send(404);
-    });
-};
-
-/**
- * Generates a list of the 50 projects with more user access during the startDate and endDate
- * @param startDate
- * @param endDate
- * @param res
- */
-var showPopularProjects = function (startDate, endDate, limit, res) {
-  var startDate1 = new Date(startDate);
-  var endDate1 = new Date(endDate);
-  startDate1.setHours(0, 0, 0, 0);
-  endDate1.setHours(23, 59, 59, 59);
-
-  var inputStartDate = new Date(startDate1.toISOString());
-  var inputEndDate = new Date(endDate1.toISOString());
-  var filter = {
-    $and: [
-      {
-        $or: [{ pageCode: '11' }, { pageCode: '9' }],
-      },
-      { date: { $gte: inputStartDate, $lte: inputEndDate } },
-    ],
-  };
-
-  var result = {};
-  pageViewModel
-    .aggregate([
-      { $match: filter },
-      { $group: { _id: { projectId: '$projectId' }, count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: limit },
-    ])
-    .then(function (popularProjects) {
-      result.popularProjects = popularProjects;
       res.send(result);
     })
     .catch(function (err) {
@@ -1140,18 +641,9 @@ events.LtiSigninEvent = function (req, user) {
 exports.addActionLog = addActionLog;
 exports.addPageLog = addPageLog;
 exports.startTimer = startTimer;
-exports.showAllLogs = showAllLogs;
 exports.showCompilationPerDayLogs = showCompilationPerDayLogs;
-exports.showCompilationPerHourLogs = showCompilationPerHourLogs;
-exports.showCompilerActivityPerUser = showCompilerActivityPerUser;
-exports.showProjectAccessPerUser = showProjectAccessPerUser;
 exports.showProjectAccessPerProject = showProjectAccessPerProject;
 exports.showCompilerActivityPerProject = showCompilerActivityPerProject;
-exports.showSubmitPerUserLogs = showSubmitPerUserLogs;
 exports.showSubmitPerProject = showSubmitPerProject;
 exports.showProjectAccessPerDayLogs = showProjectAccessPerDayLogs;
-exports.showCompilationsPerLanguage = showCompilationsPerLanguage;
-exports.showCompilationsErrors = showCompilationsErrors;
-exports.showActiveProjectPerDayLogs = showActiveProjectPerDayLogs;
-exports.showPopularProjects = showPopularProjects;
 exports.events = events;
