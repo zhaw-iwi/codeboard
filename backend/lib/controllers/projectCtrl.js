@@ -1262,29 +1262,29 @@ const createHelpRequest = function (req, res) {
 };
 
 /**
- * Update a new help request
+ * Updates the status of a help request of the project
  *
  * @author Janick Michot
  *
  * @param req
  * @param res
  */
-const updateHelpRequest = function (req, res) {
-  db.HelpRequest.findByPk(req.body.helpRequestId)
-    .then(function (helpRequest) {
-      if (helpRequest) {
-        helpRequest.status = req.body.status;
-        helpRequest.save().then(function () {
-          res.status(200).json(helpRequest);
-        });
-      } else {
-        res.status(500).json({ msg: 'Error while create a help request: Id is invalid' });
-      }
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ msg: 'Error while updating a help request.' });
-    });
+const updateHelpRequest = async function (req, res) {
+  const { helpRequestId, status } = req.body ?? {};
+  if (!helpRequestId || !['answered', 'unanswered'].includes(status)) {
+    return res.status(400).json({ msg: 'Invalid help request or status.' });
+  }
+
+  try {
+    const helpRequest = await db.HelpRequest.findOne({ where: { id: helpRequestId, projectId: req.params.projectId } });
+    if (!helpRequest) return res.status(404).json({ msg: 'Help request not found.' });
+
+    await helpRequest.update({ status });
+    res.status(200).json(helpRequest);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ msg: 'Error while updating a help request.' });
+  }
 };
 
 /**

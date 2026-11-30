@@ -104,35 +104,6 @@ const getCourseProjects = async function (req, res) {
 };
 
 /**
- * Returns a course (as owner)
- * @param req
- * @param res
- */
-const getCourse = function (req, res) {
-  // extract the id from the route
-  var courseId = req.params.courseId;
-
-  // if course id doesn't exist, show 404
-  db.Course.findOne({
-    where: { id: courseId },
-    attributes: [['id', 'courseId'], 'coursename', 'description'],
-    include: [{ model: db.CourseOption, as: 'courseOptions' }],
-  })
-    .then(function (course) {
-      if (course) {
-        course.dataValues.userRole = 'owner';
-        res.status(200).json(course);
-      } else {
-        res.status(404).json({ message: 'The course does not exist.' });
-      }
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.sendStatus(500);
-    });
-};
-
-/**
  * Returns all help requests for a given courseId.
  * Assumes: a valid :courseId
  * Assumes: it's established that the request was made a legit owner of the course
@@ -378,7 +349,6 @@ module.exports = {
   createCourseForUser,
   getUserCourses,
   getCourseProjects,
-  getCourse,
   getCourseHelpRequests,
   getCourseSubmissions,
   getCourseUserProjects,
