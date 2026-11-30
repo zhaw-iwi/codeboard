@@ -6,6 +6,7 @@ import { useSnackbar } from '@/composables/useSnackbar';
 import { useListFilter } from '@/composables/useListFilter';
 import ListFilterBar from '@/components/ListFilterBar.vue';
 import ImageUploadDialog from '@/components/ImageUploadDialog.vue';
+import AppDialog from '@/components/AppDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -109,19 +110,17 @@ watch(() => route.params.username, loadImages, { immediate: true });
     <ImageUploadDialog v-model="uploadDialog" :username="route.params.username" @uploaded="loadImages" />
 
     <!-- Delete confirmation -->
-    <v-dialog v-model="deleteDialog" max-width="500" persistent>
-      <v-card title="Delete image?">
-        <v-card-text>
-          {{ imageToDelete?.imgName }} will be deleted. Project descriptions that use it will show a broken image.
-        </v-card-text>
+    <AppDialog v-model="deleteDialog" title="Delete image?" icon="mdi-delete-outline" color="error">
+      <v-card-text>
+        {{ imageToDelete?.imgName }} will be deleted. Project descriptions that use it will show a broken image.
+      </v-card-text>
 
-        <v-card-actions>
-          <v-btn variant="text" @click="deleteDialog = false">Cancel</v-btn>
-          <v-spacer />
-          <v-btn color="error" :loading="deleting" @click="deleteImage">Delete</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+      <v-card-actions>
+        <v-btn variant="text" @click="deleteDialog = false">Cancel</v-btn>
+        <v-spacer />
+        <v-btn variant="flat" color="error" :loading="deleting" @click="deleteImage">Delete</v-btn>
+      </v-card-actions>
+    </AppDialog>
   </v-container>
 
   <v-progress-linear v-else indeterminate color="primary" />

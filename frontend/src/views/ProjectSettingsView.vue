@@ -6,6 +6,7 @@ import { languages } from '@/config/languages';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import BackButton from '@/components/BackButton.vue';
+import AppDialog from '@/components/AppDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -230,17 +231,15 @@ watch(() => route.params.projectId, loadSettings, { immediate: true });
     </v-form>
 
     <!-- Delete confirmation -->
-    <v-dialog v-model="deleteDialog" max-width="500" persistent>
-      <v-card title="Delete project?">
-        <v-card-text>Do you really want to delete this project? Deletion can not be undone.</v-card-text>
+    <AppDialog v-model="deleteDialog" title="Delete project?" icon="mdi-delete-outline" color="error">
+      <v-card-text>Do you really want to delete this project? Deletion can not be undone.</v-card-text>
 
-        <v-card-actions>
-          <v-btn variant="text" @click="deleteDialog = false">Cancel</v-btn>
-          <v-spacer />
-          <v-btn color="error" :loading="deleting" @click="deleteProject">Delete project</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+      <v-card-actions>
+        <v-btn variant="text" @click="deleteDialog = false">Cancel</v-btn>
+        <v-spacer />
+        <v-btn variant="flat" color="error" :loading="deleting" @click="deleteProject">Delete project</v-btn>
+      </v-card-actions>
+    </AppDialog>
   </v-container>
 
   <v-progress-linear v-else indeterminate color="primary" />

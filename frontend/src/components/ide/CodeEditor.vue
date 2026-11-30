@@ -1,0 +1,124 @@
+<script setup>
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
+import { EditorView, basicSetup } from 'codemirror';
+import { EditorState, Compartment } from '@codemirror/state';
+import { highlightWhitespace } from '@codemirror/view';
+import { undo, redo } from '@codemirror/commands';
+import { useIdeStore } from '@/stores/ide';
+import { useEditorSettings } from '@/composables/useEditorSettings';
+import { themes, loadLanguage, javaCompletion } from '@/config/codemirror';
+
+const props = defineProps({
+  readOnly: { type: Boolean, default: false },
+});
+
+const ide = useIdeStore();
+const { settings } = useEditorSettings();
+
+const container = ref(null);
+let view = null;
+let shownId = null;
+let request = 0;
+const states = new Map();
+
+const languageConfig = new Compartment();
+const settingsConfig = new Compartment();
+const readOnlyConfig = new Compartment();
+
+// Fills the pane and scrolls inside
+const layout = EditorView.theme({ '&': { height: '100%' }, '.cm-scroller': { overflow: 'auto' } });
+const hiddenGutters = EditorView.theme({ '.cm-gutters': { display: 'none' } });
+
+const settingsExtension = () => {
+  const { theme, fontSize, showInvisibles, showGutter } = settings.value;
+  return [
+    themes[theme] ?? themes.eclipse,
+    EditorView.theme({ '&': { fontSize: `${fontSize}px` } }),
+    showGutter ? [] : hiddenGutters,
+    showInvisibles ? highlightWhitespace() : [],
+  ];
+};
+
+const createState = (file) =>
+  EditorState.create({
+    doc: file.content ?? '',
+    extensions: [
+      settingsConfig.of(settingsExtension()),
+      basicSetup,
+      layout,
+      javaCompletion,
+      languageConfig.of([]),
+      readOnlyConfig.of([]),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) file.content = update.state.doc.toString();
+      }),
+    ],
+  });
+
+const showFile = async () => {
+  const file = ide.activeFile;
+  if (!view || !file) return;
+
+  const current = ++request;
+  const language = await loadLanguage(file.filename);
+  // Another file was opened meanwhile
+  if (current !== request) return;
+
+  if (shownId !== null) states.set(shownId, view.state);
+  if (!states.has(file.uniqueId)) states.set(file.uniqueId, createState(file));
+  view.setState(states.get(file.uniqueId));
+  shownId = file.uniqueId;
+
+  // Stored states may have older settings
+  view.dispatch({
+    effects: [
+      languageConfig.reconfigure(language),
+      settingsConfig.reconfigure(settingsExtension()),
+      readOnlyConfig.reconfigure(EditorState.readOnly.of(props.readOnly)),
+    ],
+  });
+  view.focus();
+};
+
+const applySettings = () => view?.dispatch({ effects: settingsConfig.reconfigure(settingsExtension()) });
+
+onMounted(() => {
+  view = new EditorView({ parent: container.value });
+  showFile();
+});
+
+onBeforeUnmount(() => view?.destroy());
+
+// New files after a load or reset
+watch(
+  () => ide.files,
+  () => {
+    states.clear();
+    shownId = null;
+    showFile();
+  },
+);
+watch(() => [ide.activeFileId, ide.activeFile?.filename, props.readOnly], showFile);
+watch(settings, applySettings, { deep: true });
+
+defineExpose({
+  undo: () => {
+    if (view) undo(view);
+  },
+  redo: () => {
+    if (view) redo(view);
+  },
+});
+</script>
+
+<template>
+  <div ref="container" class="code-editor" />
+</template>
+
+<style scoped>
+/* Fills the positioned parent */
+.code-editor {
+  position: absolute;
+  inset: 0;
+}
+</style>

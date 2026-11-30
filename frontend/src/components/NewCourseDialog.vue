@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import api from '@/config/axios';
 import { useSnackbar } from '@/composables/useSnackbar';
 import DisabledActionsField from '@/components/DisabledActionsField.vue';
+import AppDialog from '@/components/AppDialog.vue';
 
 const open = defineModel({ type: Boolean });
 
@@ -46,22 +47,27 @@ const create = async () => {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="600" persistent>
-    <v-card title="New course">
-      <v-form ref="form" @submit.prevent="create">
-        <v-card-text>
-          <v-text-field v-model="course.coursename" :rules="requiredRule" label="Course name" />
-          <v-textarea v-model="course.description" label="Description" rows="3" auto-grow />
-          <v-text-field v-model="course.contextId" :rules="requiredRule" label="Context ID (Moodle ID)" />
-          <DisabledActionsField v-model="course.disabledActions" />
-        </v-card-text>
+  <AppDialog
+    v-model="open"
+    title="New course"
+    subtitle="You can change everything later in the course settings."
+    icon="mdi-school-outline"
+    color="success"
+    max-width="600"
+  >
+    <v-form ref="form" @submit.prevent="create">
+      <v-card-text>
+        <v-text-field v-model="course.coursename" :rules="requiredRule" label="Course name" />
+        <v-textarea v-model="course.description" label="Description" rows="3" auto-grow />
+        <v-text-field v-model="course.contextId" :rules="requiredRule" label="Context ID (Moodle ID)" />
+        <DisabledActionsField v-model="course.disabledActions" />
+      </v-card-text>
 
-        <v-card-actions>
-          <v-btn variant="text" @click="open = false">Cancel</v-btn>
-          <v-spacer />
-          <v-btn color="success" type="submit" :loading="saving">Create</v-btn>
-        </v-card-actions>
-      </v-form>
-    </v-card>
-  </v-dialog>
+      <v-card-actions>
+        <v-btn variant="text" @click="open = false">Cancel</v-btn>
+        <v-spacer />
+        <v-btn variant="flat" color="success" type="submit" :loading="saving">Create</v-btn>
+      </v-card-actions>
+    </v-form>
+  </AppDialog>
 </template>

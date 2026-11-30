@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import api from '@/config/axios';
 import { useSnackbar } from '@/composables/useSnackbar';
+import AppDialog from '@/components/AppDialog.vue';
 
 const props = defineProps({
   username: { type: String, required: true },
@@ -19,7 +20,9 @@ const newPasswordRules = [...requiredRule, (v) => v?.length >= 8 || 'Password mu
 const confirmRules = [...requiredRule, (v) => v === passwords.value.newPassword || 'The new passwords do not match.'];
 
 // Empty form on open
-watch(open, (isOpen) => isOpen && form.value?.reset());
+watch(open, (isOpen) => {
+  if (isOpen) form.value?.reset();
+});
 
 const save = async () => {
   const { valid } = await form.value.validate();
@@ -46,39 +49,42 @@ const save = async () => {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="500" persistent>
-    <v-card title="Change password">
-      <v-form ref="form" @submit.prevent="save">
-        <v-card-text>
-          <v-text-field
-            v-model="passwords.currentPassword"
-            :rules="requiredRule"
-            label="Current password"
-            type="password"
-            autocomplete="current-password"
-          />
-          <v-text-field
-            v-model="passwords.newPassword"
-            :rules="newPasswordRules"
-            label="New password"
-            type="password"
-            autocomplete="new-password"
-          />
-          <v-text-field
-            v-model="passwords.newPasswordConfirm"
-            :rules="confirmRules"
-            label="Confirm new password"
-            type="password"
-            autocomplete="new-password"
-          />
-        </v-card-text>
+  <AppDialog
+    v-model="open"
+    title="Change password"
+    subtitle="The new password needs at least 8 characters."
+    icon="mdi-lock-reset"
+  >
+    <v-form ref="form" @submit.prevent="save">
+      <v-card-text>
+        <v-text-field
+          v-model="passwords.currentPassword"
+          :rules="requiredRule"
+          label="Current password"
+          type="password"
+          autocomplete="current-password"
+        />
+        <v-text-field
+          v-model="passwords.newPassword"
+          :rules="newPasswordRules"
+          label="New password"
+          type="password"
+          autocomplete="new-password"
+        />
+        <v-text-field
+          v-model="passwords.newPasswordConfirm"
+          :rules="confirmRules"
+          label="Confirm new password"
+          type="password"
+          autocomplete="new-password"
+        />
+      </v-card-text>
 
-        <v-card-actions>
-          <v-btn variant="text" @click="open = false">Cancel</v-btn>
-          <v-spacer />
-          <v-btn color="primary" type="submit" :loading="saving">Change password</v-btn>
-        </v-card-actions>
-      </v-form>
-    </v-card>
-  </v-dialog>
+      <v-card-actions>
+        <v-btn variant="text" @click="open = false">Cancel</v-btn>
+        <v-spacer />
+        <v-btn variant="flat" color="primary" type="submit" :loading="saving">Change password</v-btn>
+      </v-card-actions>
+    </v-form>
+  </AppDialog>
 </template>

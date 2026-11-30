@@ -12,10 +12,22 @@
     "lint:eslint": "eslint . --fix --cache"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-java": "^6.0.2",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@mdi/font": "^7.4.47",
+    "@uiw/codemirror-themes-all": "4.25.12",
     "axios": "^1.21.1",
     "chart.js": "^4.6.2",
+    "codemirror": "^6.0.2",
     "pinia": "^4.1.0",
+    "splitpanes": "^4.1.2",
     "vue": "^3.5.46",
     "vue-router": "^5.5.3",
     "vuetify": "^4.3.5"

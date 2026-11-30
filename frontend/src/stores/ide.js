@@ -6,6 +6,33 @@ import { useAuthStore } from '@/stores/auth';
 // Inspection routes and their API path
 const inspectionTypes = { IdeHelpRequest: 'helpRequests', IdeSubmission: 'submissions' };
 
+// Fields of a file that are saved
+const fileFields = ['id', 'filename', 'path', 'uniqueId', 'parentUId', 'isFolder', 'content', 'isHidden', 'isStatic'];
+const pickFile = (file) => Object.fromEntries(fileFields.map((key) => [key, file[key]]));
+const serialize = (fileSet) => JSON.stringify(fileSet.map(pickFile));
+
+// Path of the children of a folder
+const childPath = (folder) => [folder.path, folder.filename].filter(Boolean).join('/');
+
+// Needed to compile and run, see the backend owner save
+const isConfigFile = (file) => file.path === 'Root' && file.filename === 'codeboard.json' && !file.isFolder;
+
+// Content of the saved files: same path and name, or the same name if it's unique (e.g. a folder renamed by the owner)
+const mergeSavedFiles = (projectFiles, savedFiles) => {
+  const countByName = (fileSet, filename) => fileSet.filter((file) => file.filename === filename).length;
+  const findSaved = (file) =>
+    savedFiles.find((saved) => saved.path === file.path && saved.filename === file.filename) ??
+    (countByName(projectFiles, file.filename) === 1 && countByName(savedFiles, file.filename) === 1
+      ? savedFiles.find((saved) => saved.filename === file.filename)
+      : null);
+
+  return projectFiles.map((file) => {
+    if (file.isStatic || file.isFolder) return file;
+    const saved = findSaved(file);
+    return saved ? { ...file, content: saved.content } : file;
+  });
+};
+
 // Special files from a file list
 const specialFiles = (fileSet) => {
   const find = (filename) => fileSet.find((file) => file.filename === filename && !file.isFolder);
@@ -27,16 +54,41 @@ export const useIdeStore = defineStore('ide', () => {
   const sampleSolution = ref('');
   const ltiData = ref({});
   const courseId = ref(null);
+  const openFileIds = ref([]);
+  const activeFileId = ref(null);
+  const savedState = ref('');
 
   const hasLtiData = computed(
     () => !!(ltiData.value.ltiSessionId && ltiData.value.ltiUserId && ltiData.value.ltiNonce),
   );
   const isOwner = computed(() => project.value?.userRole === 'owner');
   const isInspection = computed(() => ['submission', 'help', 'userproject'].includes(project.value?.userRole));
-  // Root folder has the smallest parentUId
+  const canSave = computed(() => ['owner', 'user'].includes(project.value?.userRole));
+  const isModified = computed(() => canSave.value && serialize(files.value) !== savedState.value);
   const rootFile = computed(() =>
     files.value.reduce((root, file) => (!root || file.parentUId < root.parentUId ? file : root), null),
   );
+  const activeFile = computed(() => getFile(activeFileId.value));
+
+  const getFile = (uniqueId) => files.value.find((file) => file.uniqueId === uniqueId) ?? null;
+
+  // Folders first, then by name
+  const getChildren = (uniqueId) =>
+    files.value
+      .filter((file) => file.parentUId === uniqueId)
+      .sort((a, b) => b.isFolder - a.isFolder || a.filename.localeCompare(b.filename));
+
+  // Root folder and codeboard.json can't be renamed or deleted
+  const isProtected = (file) => file === rootFile.value || isConfigFile(file);
+
+  // Course and codeboard.json settings apply to users only
+  const isActionHidden = (action) => {
+    if (project.value?.userRole !== 'user') return false;
+
+    const courseOption = course.value?.courseOptions?.find((option) => option.option === 'userDisabledActions');
+    const disabled = [...(courseOption?.value.split('|') ?? []), ...(config.value.userDisabledActions ?? [])];
+    return disabled.includes(action) && !(config.value.userEnabledActions ?? []).includes(action);
+  };
 
   const reset = () => {
     project.value = null;
@@ -47,10 +99,14 @@ export const useIdeStore = defineStore('ide', () => {
     sampleSolution.value = '';
     ltiData.value = {};
     courseId.value = null;
+    openFileIds.value = [];
+    activeFileId.value = null;
+    savedState.value = '';
   };
 
   const setState = (data, fileSet) => {
     files.value = fileSet;
+    savedState.value = serialize(fileSet);
     project.value = {
       id: Number(data.id),
       name: data.projectname,
@@ -92,15 +148,13 @@ export const useIdeStore = defineStore('ide', () => {
 
     let fileSet = data.fileSet;
 
-    // Saved version of the user, matched by filename
+    // Saved version of the user
     if (data.userRole === 'user' && authStore.isAuthenticated) {
       try {
         const { data: saved } = await api.get(`/users/${authStore.user.username}/projects/${projectId}`, {
           params: { ...ltiParams(), courseId: courseId.value ?? -1 },
         });
-        fileSet = fileSet.map((file) =>
-          file.isStatic ? file : (saved.files.find((userFile) => userFile.filename === file.filename) ?? file),
-        );
+        fileSet = mergeSavedFiles(fileSet, saved.files);
         Object.assign(data, {
           lastUId: saved.project.lastUId,
           projectCompleted: saved.projectCompleted,
@@ -164,6 +218,93 @@ export const useIdeStore = defineStore('ide', () => {
     return loadProject(projectId);
   };
 
+  // Original files of the project, saved only on the next save
+  const resetToOriginal = async () => {
+    const { data } = await api.get(`/projects/${project.value.id}`, {
+      params: { ...ltiParams(), courseId: courseId.value ?? undefined },
+    });
+    files.value = data.fileSet;
+    openFileIds.value = openFileIds.value.filter((uniqueId) => getFile(uniqueId));
+    if (!getFile(activeFileId.value)) activeFileId.value = openFileIds.value.at(-1) ?? null;
+  };
+
+  const save = async () => {
+    const fileSet = files.value.map(pickFile);
+    await api.put(`/projects/${project.value.id}`, {
+      project: { lastUId: project.value.lastUId },
+      files: fileSet,
+      courseId: course.value?.id ?? null,
+      ...(hasLtiData.value && { hasLtiData: true, ltiData: ltiParams() }),
+    });
+    savedState.value = serialize(fileSet);
+  };
+
+  const openFile = (uniqueId) => {
+    if (!openFileIds.value.includes(uniqueId)) openFileIds.value.push(uniqueId);
+    activeFileId.value = uniqueId;
+  };
+
+  // Activates the next or previous tab
+  const closeFile = (uniqueId) => {
+    const index = openFileIds.value.indexOf(uniqueId);
+    if (index === -1) return;
+
+    openFileIds.value.splice(index, 1);
+    if (activeFileId.value === uniqueId) {
+      activeFileId.value = openFileIds.value[Math.min(index, openFileIds.value.length - 1)] ?? null;
+    }
+  };
+
+  // Folder of a file, or the folder itself
+  const getFolder = (uniqueId) => {
+    const file = getFile(uniqueId) ?? rootFile.value;
+    return file.isFolder ? file : getFile(file.parentUId);
+  };
+
+  const isNameTaken = (folderId, filename, exceptId = null) =>
+    getChildren(folderId).some((file) => file.filename === filename && file.uniqueId !== exceptId);
+
+  const addFile = (folderId, filename, isFolder) => {
+    const folder = getFile(folderId);
+    project.value.lastUId += 1;
+    files.value.push({
+      id: -1,
+      filename,
+      path: childPath(folder),
+      uniqueId: project.value.lastUId,
+      parentUId: folder.uniqueId,
+      isFolder,
+      content: '',
+      isHidden: false,
+      isStatic: false,
+    });
+    return project.value.lastUId;
+  };
+
+  const renameFile = (uniqueId, filename) => {
+    const updatePaths = (folder) =>
+      getChildren(folder.uniqueId).forEach((child) => {
+        child.path = childPath(folder);
+        if (child.isFolder) updatePaths(child);
+      });
+
+    const file = getFile(uniqueId);
+    file.filename = filename;
+    if (file.isFolder) updatePaths(file);
+  };
+
+  // Folders with all their content
+  const removeFile = (uniqueId) => {
+    const collect = (id) => [id, ...getChildren(id).flatMap((child) => collect(child.uniqueId))];
+    const ids = collect(uniqueId);
+
+    ids.forEach(closeFile);
+    // In place, the editor keeps the sessions of the other files
+    for (let index = files.value.length - 1; index >= 0; index--) {
+      if (ids.includes(files.value[index].uniqueId)) files.value.splice(index, 1);
+    }
+  };
+
   return {
     project,
     files,
@@ -173,11 +314,29 @@ export const useIdeStore = defineStore('ide', () => {
     sampleSolution,
     ltiData,
     courseId,
+    openFileIds,
+    activeFileId,
     hasLtiData,
     isOwner,
     isInspection,
+    canSave,
+    isModified,
     rootFile,
+    activeFile,
+    getFile,
+    getChildren,
+    getFolder,
+    isProtected,
+    isNameTaken,
+    isActionHidden,
     reset,
     load,
+    resetToOriginal,
+    save,
+    openFile,
+    closeFile,
+    addFile,
+    renameFile,
+    removeFile,
   };
 });

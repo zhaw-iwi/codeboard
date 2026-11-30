@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import api from '@/config/axios';
 import { useSnackbar } from '@/composables/useSnackbar';
+import AppDialog from '@/components/AppDialog.vue';
 
 const props = defineProps({
   username: { type: String, required: true },
@@ -53,29 +54,35 @@ const upload = async () => {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="600" persistent>
-    <v-card title="Upload images" subtitle="Upload images and use them in your projects.">
-      <v-card-text>
-        <v-file-input
-          v-model="files"
-          label="Images"
-          accept="image/png, image/jpeg, image/gif, image/svg+xml"
-          multiple
-          chips
-        />
+  <AppDialog
+    v-model="open"
+    title="Upload images"
+    subtitle="JPG, PNG, GIF or SVG up to 5 MB each, to use in your project descriptions."
+    icon="mdi-image-plus-outline"
+    max-width="600"
+  >
+    <v-card-text>
+      <v-file-input
+        v-model="files"
+        label="Images"
+        accept="image/png, image/jpeg, image/gif, image/svg+xml"
+        multiple
+        chips
+      />
 
-        <v-alert v-if="failed.length" type="warning" variant="tonal" title="Some images were not uploaded">
-          <ul class="ml-4">
-            <li v-for="(res, i) in failed" :key="i">{{ res.file }}: {{ reasons[res.type] ?? 'upload failed' }}</li>
-          </ul>
-        </v-alert>
-      </v-card-text>
+      <v-alert v-if="failed.length" type="warning" variant="tonal" title="Some images were not uploaded">
+        <ul class="ml-4">
+          <li v-for="(res, i) in failed" :key="i">{{ res.file }}: {{ reasons[res.type] ?? 'upload failed' }}</li>
+        </ul>
+      </v-alert>
+    </v-card-text>
 
-      <v-card-actions>
-        <v-btn variant="text" @click="open = false">{{ failed.length ? 'Close' : 'Cancel' }}</v-btn>
-        <v-spacer />
-        <v-btn color="primary" :disabled="!files.length" :loading="uploading" @click="upload">Upload</v-btn>
-      </v-card-actions>
-    </v-card>
-  </v-dialog>
+    <v-card-actions>
+      <v-btn variant="text" @click="open = false">{{ failed.length ? 'Close' : 'Cancel' }}</v-btn>
+      <v-spacer />
+      <v-btn variant="flat" color="primary" :disabled="!files.length" :loading="uploading" @click="upload">
+        Upload
+      </v-btn>
+    </v-card-actions>
+  </AppDialog>
 </template>

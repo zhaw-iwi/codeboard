@@ -1,19 +1,97 @@
 <script setup>
-import { ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
+import { Splitpanes, Pane } from 'splitpanes';
+import 'splitpanes/dist/splitpanes.css';
 import { useIdeStore } from '@/stores/ide';
+import { useAuthStore } from '@/stores/auth';
+import { useSnackbar } from '@/composables/useSnackbar';
+import CodeEditor from '@/components/ide/CodeEditor.vue';
+import FileTree from '@/components/ide/FileTree.vue';
+import AppDialog from '@/components/AppDialog.vue';
+import EditorSettingsDialog from '@/components/ide/EditorSettingsDialog.vue';
+import ShareProjectDialog from '@/components/ide/ShareProjectDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
 const ide = useIdeStore();
+const authStore = useAuthStore();
+const { trigger } = useSnackbar();
 
 const loading = ref(true);
+const saving = ref(false);
+const showTree = ref(false);
+const isFullscreen = ref(false);
+const editor = ref(null);
+const settingsDialog = ref(false);
+const shareDialog = ref(false);
+const resetDialog = ref(false);
+
+const canFullscreen = document.fullscreenEnabled;
+const imageTypes = ['png', 'svg', 'jpg', 'gif'];
+
+const roleIcons = {
+  help: 'mdi-help-circle-outline',
+  submission: 'mdi-school-outline',
+  userproject: 'mdi-account-outline',
+};
+
+const roleLabel = computed(() => {
+  const { userRole, username } = ide.project;
+  const inspected = (type) => (username ? `Inspecting ${type} from user "${username}"` : `Inspection of a ${type}`);
+  return {
+    owner: 'Project owner',
+    user: 'Project user',
+    submission: inspected('submission'),
+    userproject: inspected('user-project'),
+    help: inspected('helpRequest'),
+  }[userRole];
+});
+
+const openFiles = computed(() => ide.openFileIds.map(ide.getFile).filter(Boolean));
+
+// Users can't edit static files or without the edit action
+const readOnly = computed(
+  () => !ide.isOwner && !!ide.activeFile && (ide.activeFile.isStatic || ide.isActionHidden('edit')),
+);
+
+// Image files hold their path as JSON
+const activeImage = computed(() => {
+  const file = ide.activeFile;
+  if (!file || !imageTypes.includes(file.filename.split('.').pop().toLowerCase())) return null;
+  try {
+    return JSON.parse(file.content).imagePath ?? null;
+  } catch {
+    return null;
+  }
+});
+
+const homeLink = computed(() => {
+  if (ide.ltiData.ltiReturnUrl) return ide.ltiData.ltiReturnUrl;
+  return authStore.isRegisteredUser ? { name: 'UserProjects', params: { username: authStore.user.username } } : null;
+});
+
+const goHome = () =>
+  typeof homeLink.value === 'string' ? window.location.assign(homeLink.value) : router.push(homeLink.value);
+
+const openViewFiles = () => {
+  const entries = String(route.query.view ?? '')
+    .split('-')
+    .map((part) => part.split('.').map(Number))
+    .filter(([uniqueId]) => ide.getFile(uniqueId) && !ide.getFile(uniqueId).isFolder);
+
+  entries.forEach(([uniqueId]) => ide.openFile(uniqueId));
+  const active = entries.findLast(([, isActive]) => isActive === 1);
+  if (active) ide.openFile(active[0]);
+};
 
 const loadProject = async () => {
   loading.value = true;
 
   try {
     await ide.load(route);
+    showTree.value = !ide.isActionHidden('tree-view') && ['owner', 'help', 'submission'].includes(ide.project.userRole);
+    openViewFiles();
   } catch (error) {
     router.replace({ name: error.response?.status === 401 ? 'Unauthorized' : 'NotFound' });
   } finally {
@@ -21,36 +99,260 @@ const loadProject = async () => {
   }
 };
 
+const save = async () => {
+  saving.value = true;
+
+  try {
+    await ide.save();
+    trigger('success', 'Changes successfully saved.');
+  } catch {
+    trigger('error', "Unable to save your changes. Maybe you're not logged in anymore. Log in again in a new tab.");
+  } finally {
+    saving.value = false;
+  }
+};
+
+const resetToOriginal = async () => {
+  try {
+    await ide.resetToOriginal();
+    resetDialog.value = false;
+    trigger('info', 'Original wiederhergestellt (noch nicht gespeichert)');
+  } catch {
+    trigger('error', 'Das Original konnte nicht geladen werden.');
+  }
+};
+
+const toggleFullscreen = () =>
+  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+const onFullscreenChange = () => (isFullscreen.value = !!document.fullscreenElement);
+
+// Unsaved changes: browser dialog on reload or close, confirm on navigation
+const onBeforeUnload = (event) => {
+  if (!ide.isModified) return;
+  event.preventDefault();
+  event.returnValue = '';
+};
+const confirmLeave = () =>
+  !ide.isModified || window.confirm('You currently have unsaved changes.\n\nAre you sure you want to leave this page?');
+
+onBeforeRouteLeave(confirmLeave);
+onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave());
+
+onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload);
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload);
+  document.removeEventListener('fullscreenchange', onFullscreenChange);
+});
+
 // Query changes (e.g. view) don't reload the project
 watch(() => route.path, loadProject, { immediate: true });
 </script>
 
 <template>
-  <v-main>
-    <v-progress-linear v-if="loading" indeterminate color="primary" />
+  <v-progress-linear v-if="loading" indeterminate color="primary" />
 
-    <v-container v-else-if="ide.project" fluid>
-      <div class="d-flex align-center flex-wrap ga-2 mb-4">
-        <h1 class="text-h5">{{ ide.project.name }}</h1>
-        <v-chip size="small" label>{{ ide.project.userRole }}</v-chip>
-        <v-chip v-if="ide.project.username" prepend-icon="mdi-account-outline" size="small" label>
-          {{ ide.project.username }}
-        </v-chip>
-        <v-chip v-if="ide.course" prepend-icon="mdi-school-outline" size="small" label>
-          {{ ide.course.coursename }}
-        </v-chip>
-      </div>
-
-      <!-- shortcut: plain file list, replaced by the tree and editor in milestone 2 -->
-      <v-list density="compact">
-        <v-list-item
-          v-for="file in ide.files"
-          :key="file.uniqueId"
-          :title="`${file.path}/${file.filename}`"
-          :prepend-icon="file.isFolder ? 'mdi-folder-outline' : 'mdi-file-outline'"
-          :subtitle="[file.isHidden && 'hidden', file.isStatic && 'static'].filter(Boolean).join(', ')"
+  <template v-else-if="ide.project">
+    <!-- Toolbar -->
+    <v-app-bar density="compact" flat border>
+      <div class="d-flex align-center ga-1 px-2 w-100">
+        <v-btn
+          v-if="homeLink && !ide.isActionHidden('home')"
+          icon="mdi-home-outline"
+          size="small"
+          variant="text"
+          aria-label="Zurück zur Übersicht"
+          v-tooltip="'Zurück zur Übersicht'"
+          @click="goHome"
         />
-      </v-list>
-    </v-container>
-  </v-main>
+        <v-btn
+          v-if="canFullscreen && !ide.isActionHidden('full-screen')"
+          :icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
+          size="small"
+          variant="text"
+          aria-label="Fullscreen"
+          v-tooltip="'Fullscreen'"
+          @click="toggleFullscreen"
+        />
+        <v-btn
+          v-if="!ide.isActionHidden('tree-view')"
+          icon="mdi-file-tree-outline"
+          size="small"
+          :variant="showTree ? 'tonal' : 'text'"
+          aria-label="Project files"
+          v-tooltip="'Project files'"
+          @click="showTree = !showTree"
+        />
+        <v-btn
+          v-if="!ide.isActionHidden('editor-settings')"
+          icon="mdi-cog-outline"
+          size="small"
+          variant="text"
+          aria-label="Editor settings"
+          v-tooltip="'Editor settings'"
+          @click="settingsDialog = true"
+        />
+        <v-btn
+          v-if="ide.isOwner"
+          icon="mdi-share-variant-outline"
+          size="small"
+          variant="text"
+          aria-label="Share project"
+          v-tooltip="'Share project'"
+          @click="shareDialog = true"
+        />
+
+        <v-divider vertical class="mx-1" />
+
+        <v-btn
+          v-if="!ide.isOwner && !ide.isActionHidden('reset')"
+          icon="mdi-restore"
+          size="small"
+          variant="text"
+          :disabled="ide.project.userRole !== 'user'"
+          aria-label="Original wiederherstellen"
+          v-tooltip="'Original wiederherstellen'"
+          @click="resetDialog = true"
+        />
+        <v-btn
+          v-if="ide.canSave && !ide.isActionHidden('save')"
+          icon="mdi-content-save-outline"
+          size="small"
+          :variant="ide.isModified ? 'tonal' : 'text'"
+          :color="ide.isModified ? 'warning' : undefined"
+          :loading="saving"
+          :aria-label="ide.isModified ? 'Save project (unsaved changes)' : 'Save project'"
+          v-tooltip="ide.isModified ? 'Save project (unsaved changes)' : 'Save project'"
+          @click="save"
+        />
+        <template v-if="!ide.isActionHidden('unredo')">
+          <v-btn
+            icon="mdi-undo"
+            size="small"
+            variant="text"
+            aria-label="Undo"
+            v-tooltip="'Undo'"
+            @click="editor?.undo()"
+          />
+          <v-btn
+            icon="mdi-redo"
+            size="small"
+            variant="text"
+            aria-label="Redo"
+            v-tooltip="'Redo'"
+            @click="editor?.redo()"
+          />
+        </template>
+
+        <v-spacer />
+
+        <!-- Project title -->
+        <div class="d-flex align-center ga-2 text-subtitle-1 text-truncate">
+          <v-icon v-if="roleIcons[ide.project.userRole]" :icon="roleIcons[ide.project.userRole]" size="small" />
+          <v-icon v-if="ide.project.projectCompleted" icon="mdi-check-circle-outline" color="success" size="small" />
+          <span class="text-truncate" :title="ide.project.name">{{ ide.project.name }}</span>
+        </div>
+
+        <v-spacer />
+      </div>
+    </v-app-bar>
+
+    <v-main>
+      <splitpanes vertical class="default-theme h-100">
+        <pane v-if="showTree" size="20" min-size="10">
+          <FileTree />
+        </pane>
+
+        <pane>
+          <splitpanes horizontal>
+            <!-- Tabs and editor -->
+            <pane size="75" class="d-flex flex-column">
+              <v-tabs v-if="openFiles.length" v-model="ide.activeFileId" density="compact" show-arrows class="border-b">
+                <v-tab
+                  v-for="file in openFiles"
+                  :key="file.uniqueId"
+                  :value="file.uniqueId"
+                  :title="`${file.path}/${file.filename}`"
+                  class="text-none"
+                >
+                  <v-icon
+                    v-if="file.isStatic"
+                    icon="mdi-lock-outline"
+                    size="small"
+                    start
+                    v-tooltip="'Dieser Tab kann nicht bearbeitet werden'"
+                  />
+                  {{ file.filename }}
+                  <v-icon
+                    icon="mdi-close"
+                    size="small"
+                    end
+                    aria-label="Close"
+                    @click.stop="ide.closeFile(file.uniqueId)"
+                  />
+                </v-tab>
+              </v-tabs>
+
+              <div class="flex-grow-1 position-relative">
+                <CodeEditor v-show="ide.activeFile && !activeImage" ref="editor" :read-only="readOnly" />
+
+                <div v-if="activeImage" class="pa-4">
+                  <v-img :src="activeImage" max-height="400" class="mb-4" />
+                  <v-text-field :model-value="activeImage" label="Image path" readonly />
+                </div>
+
+                <v-empty-state
+                  v-if="!ide.activeFile"
+                  icon="mdi-file-outline"
+                  title="No files are open."
+                  text="Click on a file from the project tree."
+                />
+              </div>
+            </pane>
+
+            <!-- shortcut: static output until the run pipeline in milestone 3 -->
+            <pane size="25">
+              <div class="ide-output pa-2 h-100 overflow-y-auto">This will display the output.</div>
+            </pane>
+          </splitpanes>
+        </pane>
+      </splitpanes>
+    </v-main>
+
+    <!-- Status bar -->
+    <v-footer app height="30" class="text-caption ga-6 border-t">
+      <v-chip prepend-icon="mdi-account" size="x-small"> {{ authStore.user?.username }}</v-chip>
+      <v-chip v-if="!(ide.hasLtiData && !ide.isOwner)" prepend-icon="mdi-account-key" size="x-small">
+        {{ roleLabel }}
+      </v-chip>
+      <v-chip v-if="ide.course" prepend-icon="mdi-school" size="x-small"> {{ ide.course.coursename }}</v-chip>
+    </v-footer>
+
+    <EditorSettingsDialog v-model="settingsDialog" />
+    <ShareProjectDialog v-model="shareDialog" />
+
+    <AppDialog
+      v-model="resetDialog"
+      title="Original wiederherstellen?"
+      subtitle="Möchtest du deinen Code durch den ursprünglichen Code ersetzen?"
+      icon="mdi-restore"
+      color="warning"
+    >
+      <v-card-actions>
+        <v-btn variant="text" @click="resetDialog = false">Abbrechen</v-btn>
+        <v-spacer />
+        <v-btn color="error" variant="flat" @click="resetToOriginal">Ja, überschreiben</v-btn>
+      </v-card-actions>
+    </AppDialog>
+  </template>
 </template>
+
+<style scoped>
+.ide-output {
+  font-family: monospace;
+  white-space: pre-wrap;
+}
+</style>

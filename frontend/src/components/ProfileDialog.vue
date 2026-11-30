@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import api from '@/config/axios';
 import { useSnackbar } from '@/composables/useSnackbar';
+import AppDialog from '@/components/AppDialog.vue';
 
 const props = defineProps({
   user: { type: Object, required: true },
@@ -46,28 +47,32 @@ const save = async () => {
 </script>
 
 <template>
-  <v-dialog v-model="open" max-width="600" persistent>
-    <v-card title="Edit profile">
-      <v-form ref="form" @submit.prevent="save">
-        <v-card-text>
-          <v-text-field
-            v-model="profile.emailPublic"
-            :rules="emailRule"
-            label="Email (publicly displayed on your profile)"
-            type="email"
-          />
-          <v-text-field v-model="profile.name" label="Full name" />
-          <v-text-field v-model="profile.url" :rules="urlRule" label="Web" type="url" />
-          <v-text-field v-model="profile.institution" label="Institution" />
-          <v-text-field v-model="profile.location" label="Located in" />
-        </v-card-text>
+  <AppDialog
+    v-model="open"
+    title="Edit profile"
+    subtitle="These details are shown on your public profile."
+    icon="mdi-account-edit-outline"
+    max-width="600"
+  >
+    <v-form ref="form" @submit.prevent="save">
+      <v-card-text>
+        <v-text-field
+          v-model="profile.emailPublic"
+          :rules="emailRule"
+          label="Email (publicly displayed on your profile)"
+          type="email"
+        />
+        <v-text-field v-model="profile.name" label="Full name" />
+        <v-text-field v-model="profile.url" :rules="urlRule" label="Web" type="url" />
+        <v-text-field v-model="profile.institution" label="Institution" />
+        <v-text-field v-model="profile.location" label="Located in" />
+      </v-card-text>
 
-        <v-card-actions>
-          <v-btn variant="text" @click="open = false">Cancel</v-btn>
-          <v-spacer />
-          <v-btn color="primary" type="submit" :loading="saving">Save changes</v-btn>
-        </v-card-actions>
-      </v-form>
-    </v-card>
-  </v-dialog>
+      <v-card-actions>
+        <v-btn variant="text" @click="open = false">Cancel</v-btn>
+        <v-spacer />
+        <v-btn variant="flat" color="primary" type="submit" :loading="saving">Save changes</v-btn>
+      </v-card-actions>
+    </v-form>
+  </AppDialog>
 </template>
