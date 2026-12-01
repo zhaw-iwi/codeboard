@@ -6,12 +6,18 @@ import 'splitpanes/dist/splitpanes.css';
 import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import { useTestStore } from '@/stores/test';
+import { useChatStore } from '@/stores/chat';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import CodeEditor from '@/components/ide/CodeEditor.vue';
 import FileTree from '@/components/ide/FileTree.vue';
 import OutputPanel from '@/components/ide/OutputPanel.vue';
 import TestPanel from '@/components/ide/TestPanel.vue';
+import InfoPanel from '@/components/ide/InfoPanel.vue';
+import CompilerPanel from '@/components/ide/CompilerPanel.vue';
+import TipsPanel from '@/components/ide/TipsPanel.vue';
+import SidebarPanel from '@/components/ide/SidebarPanel.vue';
+import TeacherHtml from '@/components/ide/TeacherHtml.vue';
 import SubmitDialog from '@/components/ide/SubmitDialog.vue';
 import AppDialog from '@/components/AppDialog.vue';
 import EditorSettingsDialog from '@/components/ide/EditorSettingsDialog.vue';
@@ -22,6 +28,7 @@ const router = useRouter();
 const ide = useIdeStore();
 const run = useRunStore();
 const test = useTestStore();
+const chat = useChatStore();
 const authStore = useAuthStore();
 const { trigger } = useSnackbar();
 
@@ -67,10 +74,45 @@ const hasTests = computed(() => test.tests.length > 0 && !ide.isActionHidden('te
 const showSubmit = computed(() => ide.project.isSubmissionAllowed && !ide.isActionHidden('submit'));
 const canSubmit = computed(() => ide.project.userRole === 'user');
 
+// Tabs of the right sidebar in the old order, hidden ones are left out
+const sidebarTabs = computed(() =>
+  [
+    { slug: 'description', title: 'Aufgabe', icon: 'mdi-school-outline', visible: !!ide.description },
+    { slug: 'info', title: 'Info', icon: 'mdi-information-outline', visible: !ide.isActionHidden('info') },
+    { slug: 'test', title: 'Test', icon: 'mdi-check-all', visible: hasTests.value },
+    { slug: 'compiler', title: 'Compiler', icon: 'mdi-alert-circle-outline', visible: !ide.isActionHidden('compiler') },
+    {
+      slug: 'tips',
+      title: 'Tipps',
+      icon: 'mdi-lightbulb-on-outline',
+      visible: [].concat(ide.config.Help?.tips ?? []).length > 0 && !ide.isActionHidden('tips'),
+    },
+    {
+      slug: 'sampleSolution',
+      title: 'Lösung',
+      icon: 'mdi-flag-checkered',
+      visible: !!ide.sampleSolution && !ide.isActionHidden('sampleSolution'),
+    },
+  ].filter((tab) => tab.visible),
+);
+
+// Hidden tabs don't open
+const openTab = (slug) => {
+  if (sidebarTabs.value.some((tab) => tab.slug === slug)) rightTab.value = slug;
+};
+
 const startTest = () => {
-  rightTab.value = 'test';
+  openTab('test');
   test.start();
 };
+
+// Compile errors of Run open the compiler tab, the Test tab shows its own
+watch(
+  () => run.compilation,
+  (compilation) => {
+    if (compilation?.error && compilation.source === 'run') openTab('compiler');
+  },
+);
 
 const openFiles = computed(() => ide.openFileIds.map(ide.getFile).filter(Boolean));
 
@@ -113,12 +155,14 @@ const loadProject = async () => {
   loading.value = true;
   run.reset();
   test.reset();
+  chat.reset();
   rightTab.value = null;
 
   try {
     await ide.load(route);
     showTree.value = !ide.isActionHidden('tree-view') && ['owner', 'help', 'submission'].includes(ide.project.userRole);
     openViewFiles();
+    openTab('description');
   } catch (error) {
     router.replace({ name: error.response?.status === 401 ? 'Unauthorized' : 'NotFound' });
   } finally {
@@ -174,6 +218,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   run.reset();
   test.reset();
+  chat.reset();
   window.removeEventListener('beforeunload', onBeforeUnload);
   document.removeEventListener('fullscreenchange', onFullscreenChange);
 });
@@ -421,20 +466,32 @@ watch(() => route.path, loadProject, { immediate: true });
 
           <pane v-if="rightTab" size="30" min-size="15">
             <TestPanel v-if="rightTab === 'test'" :can-submit="showSubmit && canSubmit" @submit="submitDialog = true" />
+            <InfoPanel v-else-if="rightTab === 'info'" :tabs="sidebarTabs" @open="openTab" />
+            <CompilerPanel v-else-if="rightTab === 'compiler'" />
+            <TipsPanel v-else-if="rightTab === 'tips'" />
+            <SidebarPanel v-else-if="rightTab === 'description'" title="Aufgabe">
+              <TeacherHtml :html="ide.description" />
+            </SidebarPanel>
+            <SidebarPanel v-else-if="rightTab === 'sampleSolution'" title="Musterlösung">
+              <TeacherHtml :html="ide.sampleSolution" />
+            </SidebarPanel>
           </pane>
         </splitpanes>
 
         <!-- Right sidebar, a click on the open tab closes it -->
         <v-tabs
-          v-if="hasTests"
+          v-if="sidebarTabs.length"
           v-model="rightTab"
           direction="vertical"
           :mandatory="false"
           stacked
           color="primary"
-          class="border-s flex-shrink-0"
+          class="border-s flex-shrink-0 pt-2"
         >
-          <v-tab value="test" prepend-icon="mdi-check-all" text="Test" />
+          <template v-for="(tab, index) in sidebarTabs" :key="tab.slug">
+            <v-divider v-if="index" class="mx-2" />
+            <v-tab :value="tab.slug" :prepend-icon="tab.icon" :text="tab.title" class="text-none my-2" />
+          </template>
         </v-tabs>
       </div>
     </v-main>
@@ -450,7 +507,7 @@ watch(() => route.path, loadProject, { immediate: true });
 
     <EditorSettingsDialog v-model="settingsDialog" />
     <ShareProjectDialog v-model="shareDialog" />
-    <SubmitDialog v-model="submitDialog" />
+    <SubmitDialog v-model="submitDialog" @open-tab="openTab" />
 
     <AppDialog
       v-model="resetDialog"

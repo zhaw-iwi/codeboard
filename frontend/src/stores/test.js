@@ -52,6 +52,7 @@ export const useTestStore = defineStore('test', () => {
           status.value = 'compileError';
           return;
         }
+        run.compilationSucceeded();
         id = compilation.id;
       }
 

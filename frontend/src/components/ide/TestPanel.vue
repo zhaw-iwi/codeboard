@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import { useTestStore } from '@/stores/test';
+import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import RobyMessage from '@/components/ide/RobyMessage.vue';
 
 const props = defineProps({
@@ -107,76 +108,69 @@ watch(
 </script>
 
 <template>
-  <div class="d-flex flex-column h-100">
-    <!-- Title and progress -->
-    <div class="pa-4 pb-3 border-b">
-      <h2 class="text-h5">Überprüfe deine Lösung</h2>
-
-      <template v-if="summary">
-        <div class="text-body-2 mt-3 mb-1">{{ summary }}</div>
-        <v-progress-linear
-          :model-value="progress"
-          :color="test.isRunning ? 'primary' : 'success'"
-          :bg-color="isFinished ? 'error' : undefined"
-          height="8"
-          rounded
-        />
-      </template>
-    </div>
+  <SidebarPanel title="Überprüfe deine Lösung">
+    <!-- Progress -->
+    <template v-if="summary" #header>
+      <div class="text-body-2 mt-3 mb-1">{{ summary }}</div>
+      <v-progress-linear
+        :model-value="progress"
+        :color="test.isRunning ? 'primary' : 'success'"
+        :bg-color="isFinished ? 'error' : undefined"
+        height="8"
+        rounded
+      />
+    </template>
 
     <!-- Feedback and tests -->
-    <div class="d-flex flex-column ga-4 flex-grow-1 overflow-y-auto pa-4">
-      <RobyMessage :mood="roby.mood">{{ roby.text }}</RobyMessage>
+    <RobyMessage :mood="roby.mood">{{ roby.text }}</RobyMessage>
 
-      <div>
-        <div class="text-subtitle-2 text-medium-emphasis mb-2">Deine Lösung muss folgende Tests bestehen</div>
+    <div>
+      <div class="text-subtitle-2 text-medium-emphasis mb-2">Deine Lösung muss folgende Tests bestehen</div>
 
-        <v-expansion-panels v-model="openPanels" multiple flat variant="accordion" class="border rounded-lg">
-          <v-expansion-panel v-for="(row, index) in rows" :key="index" :value="index">
-            <v-expansion-panel-title>
-              <div class="d-flex align-center ga-3 overflow-hidden">
-                <v-progress-circular
-                  v-if="row.status === 'running'"
-                  indeterminate
-                  size="22"
-                  width="2"
-                  color="primary"
-                  class="flex-shrink-0"
-                />
-                <v-icon
-                  v-else
-                  :icon="statuses[row.status].icon"
-                  :color="statuses[row.status].color"
-                  class="flex-shrink-0"
-                />
-                <div class="overflow-hidden">
-                  <div class="text-body-1 text-truncate" :title="row.name">{{ row.name }}</div>
-                  <div class="text-caption text-medium-emphasis">{{ statuses[row.status].label }}</div>
-                </div>
+      <v-expansion-panels v-model="openPanels" multiple flat variant="accordion" class="border rounded-lg">
+        <v-expansion-panel v-for="(row, index) in rows" :key="index" :value="index">
+          <v-expansion-panel-title>
+            <div class="d-flex align-center ga-3 overflow-hidden">
+              <v-progress-circular
+                v-if="row.status === 'running'"
+                indeterminate
+                size="22"
+                width="2"
+                color="primary"
+                class="flex-shrink-0"
+              />
+              <v-icon
+                v-else
+                :icon="statuses[row.status].icon"
+                :color="statuses[row.status].color"
+                class="flex-shrink-0"
+              />
+              <div class="overflow-hidden">
+                <div class="text-body-1 text-truncate" :title="row.name">{{ row.name }}</div>
+                <div class="text-caption text-medium-emphasis">{{ statuses[row.status].label }}</div>
               </div>
-            </v-expansion-panel-title>
+            </div>
+          </v-expansion-panel-title>
 
-            <v-expansion-panel-text>
-              <RobyMessage v-if="row.note" :mood="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
-                {{ row.note }}
-              </RobyMessage>
+          <v-expansion-panel-text>
+            <RobyMessage v-if="row.note" :mood="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
+              {{ row.note }}
+            </RobyMessage>
 
-              <div v-for="block in ioBlocks(row)" :key="block.label" class="mb-3">
-                <div class="text-caption text-medium-emphasis mb-1">{{ block.label }}</div>
-                <v-sheet color="surface-light" rounded class="io-text pa-2">
-                  <template v-if="block.text">{{ block.text }}</template>
-                  <span v-else-if="block.hint" class="text-error">{{ block.hint }}</span>
-                  <span v-else class="text-disabled">(keine Ausgabe)</span>
-                </v-sheet>
-              </div>
-            </v-expansion-panel-text>
-          </v-expansion-panel>
-        </v-expansion-panels>
-      </div>
+            <div v-for="block in ioBlocks(row)" :key="block.label" class="mb-3">
+              <div class="text-caption text-medium-emphasis mb-1">{{ block.label }}</div>
+              <v-sheet color="surface-light" rounded class="io-text pa-2">
+                <template v-if="block.text">{{ block.text }}</template>
+                <span v-else-if="block.hint" class="text-error">{{ block.hint }}</span>
+                <span v-else class="text-disabled">(keine Ausgabe)</span>
+              </v-sheet>
+            </div>
+          </v-expansion-panel-text>
+        </v-expansion-panel>
+      </v-expansion-panels>
     </div>
 
-    <!-- Actions -->
-    <div class="d-flex flex-column ga-2 pa-3 border-t">
+    <template #footer>
       <v-btn
         v-if="showSubmit"
         block
@@ -199,8 +193,8 @@ watch(
       >
         {{ test.status === 'idle' ? 'Lösung überprüfen' : 'Lösung erneut überprüfen' }}
       </v-btn>
-    </div>
-  </div>
+    </template>
+  </SidebarPanel>
 </template>
 
 <style scoped>

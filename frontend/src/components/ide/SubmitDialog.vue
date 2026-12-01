@@ -7,6 +7,7 @@ import { avatars } from '@/config/avatars';
 import AppDialog from '@/components/AppDialog.vue';
 
 const open = defineModel({ type: Boolean });
+const emit = defineEmits(['open-tab']);
 
 const ide = useIdeStore();
 const run = useRunStore();
@@ -41,6 +42,7 @@ const view = computed(() => {
       title: 'Super gemacht!',
       mood: 'thumbUp',
       before: 'Gratulation! Dein Programm hat alle Tests bestanden und du hast die maximale Punktzahl erhalten.',
+      after: ide.sampleSolution ? 'Du kannst dir nun die Musterlösung anzeigen lassen.' : '',
     };
   }
   if (score.value > 0) {
@@ -60,6 +62,22 @@ const view = computed(() => {
   };
 });
 
+// The server sends it after a successful submission, unless the action is hidden
+const loadSampleSolution = async () => {
+  if (ide.sampleSolution || ide.isActionHidden('sampleSolution')) return;
+  try {
+    const { data } = await api.get(`/projects/${ide.project.id}/sampleSolution`, {
+      params: { courseId: ide.course?.id ?? undefined },
+    });
+    ide.sampleSolution = data;
+  } catch {}
+};
+
+const openSampleSolution = () => {
+  open.value = false;
+  emit('open-tab', 'sampleSolution');
+};
+
 const submit = async () => {
   loading.value = true;
   failed.value = false;
@@ -76,7 +94,10 @@ const submit = async () => {
     passed.value = data.data.numTestsPassed;
     total.value = data.data.numTestsPassed + data.data.numTestsFailed;
     run.output = data.msg;
-    if (score.value === 1) ide.project.projectCompleted = true;
+    if (score.value === 1) {
+      ide.project.projectCompleted = true;
+      await loadSampleSolution();
+    }
   } catch (error) {
     failed.value = true;
     run.output = error.response?.data?.msg ?? error.message;
@@ -120,6 +141,9 @@ watch(open, (isOpen) => {
         Zur Kursübersicht
       </v-btn>
       <v-spacer />
+      <v-btn v-if="score === 1 && ide.sampleSolution" color="primary" variant="tonal" @click="openSampleSolution">
+        Musterlösung
+      </v-btn>
       <v-btn color="primary" variant="flat" :disabled="loading" @click="open = false">Zurück zur Aufgabe</v-btn>
     </v-card-actions>
   </AppDialog>

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import api from '@/config/axios';
 import { useIdeStore } from '@/stores/ide';
 
@@ -31,6 +31,7 @@ export const useRunStore = defineStore('run', () => {
   const isRunning = ref(false);
   const acceptsInput = ref(false);
   const diagnostics = ref({});
+  const compilation = ref(null);
 
   let socket = null;
   let stopUrl = null;
@@ -61,6 +62,19 @@ export const useRunStore = defineStore('run', () => {
       stop();
     }
   };
+
+  // An error output, or null after a successful compilation; source: 'run' or 'test'
+  const setCompilation = (errorOutput, source) => {
+    compilation.value = { error: errorOutput !== null, output: errorOutput ?? '', source, changed: false };
+  };
+
+  // Any edit makes the last result outdated
+  watch(
+    () => ide.files.map((file) => file.content),
+    () => {
+      if (compilation.value) compilation.value.changed = true;
+    },
+  );
 
   const setDiagnostics = (found) => {
     const byFile = {};
@@ -153,8 +167,17 @@ export const useRunStore = defineStore('run', () => {
       acceptsInput.value = false;
 
       if (!stopping && (!received || !output.value)) output.value = '--Program finished without output--';
-      if (isPython) setDiagnostics(parsePythonError(text));
-      else if (action !== 'run' && !compiledMessage.test(text)) setDiagnostics(parseJavacErrors(text));
+      if (stopping || !text) return;
+
+      if (isPython) {
+        const errors = parsePythonError(text);
+        setDiagnostics(errors);
+        setCompilation(errors.length ? text : null, 'run');
+      } else if (action !== 'run') {
+        const failed = !compiledMessage.test(text);
+        if (failed) setDiagnostics(parseJavacErrors(text));
+        setCompilation(failed ? text : null, 'run');
+      }
     };
   };
 
@@ -197,11 +220,13 @@ export const useRunStore = defineStore('run', () => {
     }
   };
 
-  // Compiler output of a test or submission, with the error markers
+  // Compiler output of a test, with the error markers
   const showCompilerErrors = (text) => {
     output.value = text;
     setDiagnostics(parseJavacErrors(text));
+    setCompilation(text, 'test');
   };
+  const compilationSucceeded = () => setCompilation(null, 'test');
 
   const sendInput = (line) => {
     if (acceptsInput.value && socket?.readyState === WebSocket.OPEN) socket.send(`${line}\n`);
@@ -222,6 +247,7 @@ export const useRunStore = defineStore('run', () => {
     acceptsInput.value = false;
     output.value = '';
     diagnostics.value = {};
+    compilation.value = null;
   };
 
   return {
@@ -229,12 +255,14 @@ export const useRunStore = defineStore('run', () => {
     isRunning,
     acceptsInput,
     diagnostics,
+    compilation,
     compile: () => start('compile'),
     compileAndRun: () => start('compileandrun'),
     run: () => start('run'),
     stop,
     sendInput,
     showCompilerErrors,
+    compilationSucceeded,
     reset,
   };
 });
