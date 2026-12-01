@@ -3,8 +3,8 @@ import { ref, computed, onMounted } from 'vue';
 import { useIdeStore } from '@/stores/ide';
 import { useChatStore } from '@/stores/chat';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
-import RobyMessage from '@/components/ide/RobyMessage.vue';
-import TeacherHtml from '@/components/ide/TeacherHtml.vue';
+import ChatMessage from '@/components/ide/ChatMessage.vue';
+import ChatLine from '@/components/ide/ChatLine.vue';
 
 const ide = useIdeStore();
 const chat = useChatStore();
@@ -33,16 +33,6 @@ const canRequest = computed(() => ide.project.userRole === 'user');
 const newest = computed(() => chat.hints.at(-1));
 const older = computed(() => chat.hints.slice(0, -1).reverse());
 
-const formatDate = (value) =>
-  new Date(value).toLocaleString('de-DE', {
-    weekday: 'short',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
 const loadTips = async () => {
   try {
     await chat.load();
@@ -70,22 +60,15 @@ onMounted(loadTips);
 
 <template>
   <SidebarPanel title="Tipps zur Aufgabe">
-    <RobyMessage v-if="error" mood="worried" error>{{ error }}</RobyMessage>
-    <RobyMessage v-else-if="remaining > 0 || !canRequest" mood="neutral">
+    <ChatMessage v-if="error" mood="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-else-if="remaining > 0 || !canRequest" mood="neutral">
       Nutze diesen Tab, wenn du Schwierigkeiten hast, diese Aufgabe zu lösen. Drücke auf den grünen Knopf und lass dir
       Tipps zu dieser Aufgabe anzeigen.
-    </RobyMessage>
-    <RobyMessage v-else mood="worried">Du hast alle verfügbaren Tipps für diese Aufgabe abgefragt.</RobyMessage>
+    </ChatMessage>
+    <ChatMessage v-else mood="worried">Du hast alle verfügbaren Tipps für diese Aufgabe abgefragt.</ChatMessage>
 
     <!-- Newest tip first -->
-    <RobyMessage
-      v-if="newest"
-      mood="idea"
-      :title="newest.card?.cardHeader ?? 'Tipp'"
-      :subtitle="formatDate(newest.createdAt)"
-    >
-      <TeacherHtml :html="newest.card?.cardBody" />
-    </RobyMessage>
+    <ChatLine v-if="newest" :line="newest" />
 
     <template v-if="older.length">
       <v-btn
@@ -97,15 +80,7 @@ onMounted(loadTips);
         Ältere Tipps ({{ older.length }})
       </v-btn>
       <template v-if="showOlder">
-        <RobyMessage
-          v-for="line in older"
-          :key="line.id"
-          mood="idea"
-          :title="line.card?.cardHeader ?? 'Tipp'"
-          :subtitle="formatDate(line.createdAt)"
-        >
-          <TeacherHtml :html="line.card?.cardBody" />
-        </RobyMessage>
+        <ChatLine v-for="line in older" :key="line.id" :line="line" />
       </template>
     </template>
 

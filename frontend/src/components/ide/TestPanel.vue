@@ -4,7 +4,7 @@ import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import { useTestStore } from '@/stores/test';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
-import RobyMessage from '@/components/ide/RobyMessage.vue';
+import ChatMessage from '@/components/ide/ChatMessage.vue';
 
 const props = defineProps({
   canSubmit: { type: Boolean, default: false },
@@ -123,7 +123,7 @@ watch(
     </template>
 
     <!-- Feedback and tests -->
-    <RobyMessage :mood="roby.mood" :error="roby.error">{{ roby.text }}</RobyMessage>
+    <ChatMessage :mood="roby.mood" :error="roby.error">{{ roby.text }}</ChatMessage>
 
     <div>
       <div class="text-subtitle-2 text-medium-emphasis mb-2">Deine Lösung muss folgende Tests bestehen</div>
@@ -154,9 +154,9 @@ watch(
           </v-expansion-panel-title>
 
           <v-expansion-panel-text>
-            <RobyMessage v-if="row.note" :mood="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
+            <ChatMessage v-if="row.note" :mood="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
               {{ row.note }}
-            </RobyMessage>
+            </ChatMessage>
 
             <div v-for="block in ioBlocks(row)" :key="block.label" class="mb-3">
               <div class="text-caption text-medium-emphasis mb-1">{{ block.label }}</div>

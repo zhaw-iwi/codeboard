@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
-import RobyMessage from '@/components/ide/RobyMessage.vue';
+import ChatMessage from '@/components/ide/ChatMessage.vue';
 
 const props = defineProps({
   tabs: { type: Array, required: true },
@@ -13,6 +13,8 @@ const texts = {
   compiler:
     "Hier findest du Erklärungen zu den Fehlern im Code. Wenn du den Code via 'Run-Button' ausführst, wird dieser Tab bei vorhandenen Fehlern automatisch aufgerufen.",
   tips: 'Hier kannst du Hinweise zur finalen Lösung anfragen.',
+  questions:
+    'Hier hilft dir ein AI-Assistent bei allgemeinen Fragen oder beim Verständnis. Falls du mit der Aufgabe gar nicht mehr weiterkommst, kannst du auch Fragen an Dozierende stellen.',
   sampleSolution: 'Hier findest du die Musterlösung, sobald du die Aufgabe erfolgreich gelöst hast.',
 };
 
@@ -26,7 +28,7 @@ const helpers = computed(() => props.tabs.filter((tab) => texts[tab.slug]));
       In diesem Tab werden dir die einzelnen Helper-Systeme der rechten Navigationsleiste erläutert.
     </p>
 
-    <RobyMessage v-for="helper in helpers" :key="helper.slug" mood="idea">
+    <ChatMessage v-for="helper in helpers" :key="helper.slug" mood="idea">
       <template #title>
         <v-btn
           :prepend-icon="helper.icon"
@@ -39,6 +41,6 @@ const helpers = computed(() => props.tabs.filter((tab) => texts[tab.slug]));
         </v-btn>
       </template>
       {{ texts[helper.slug] }}
-    </RobyMessage>
+    </ChatMessage>
   </SidebarPanel>
 </template>

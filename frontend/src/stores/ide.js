@@ -161,7 +161,7 @@ export const useIdeStore = defineStore('ide', () => {
     if (data.userRole === 'user' && authStore.isAuthenticated) {
       try {
         const { data: saved } = await api.get(`/users/${authStore.user.username}/projects/${projectId}`, {
-          params: { ...ltiParams(), courseId: courseId.value ?? -1 },
+          params: { ...ltiParams(), courseId: courseId.value ?? undefined },
         });
         fileSet = mergeSavedFiles(fileSet, saved.files);
         Object.assign(data, {
@@ -252,11 +252,15 @@ export const useIdeStore = defineStore('ide', () => {
     savedState.value = serialize(fileSet);
   };
 
+  // Before AI requests and questions: the server reads the saved version
+  const saveChanges = async () => {
+    if (canSave.value && isModified.value) await save();
+  };
+
   // Before running, testing or submitting: a failed save doesn't block them
   const saveIfModified = async () => {
-    if (!canSave.value || !isModified.value) return;
     try {
-      await save();
+      await saveChanges();
     } catch {}
   };
 
@@ -364,6 +368,7 @@ export const useIdeStore = defineStore('ide', () => {
     load,
     resetToOriginal,
     save,
+    saveChanges,
     saveIfModified,
     fileNodes,
     actionPayload,

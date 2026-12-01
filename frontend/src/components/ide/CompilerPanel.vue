@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
-import RobyMessage from '@/components/ide/RobyMessage.vue';
+import ChatMessage from '@/components/ide/ChatMessage.vue';
 
 const ide = useIdeStore();
 const run = useRunStore();
@@ -31,7 +31,7 @@ const errorLabel = computed(() =>
 
 <template>
   <SidebarPanel title="Compiler-Meldungen">
-    <RobyMessage :mood="roby.mood">{{ roby.text }}</RobyMessage>
+    <ChatMessage :mood="roby.mood">{{ roby.text }}</ChatMessage>
 
     <!-- Outdated after an edit -->
     <div v-if="run.compilation?.error" :class="{ 'opacity-50': run.compilation.changed }">

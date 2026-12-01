@@ -16,6 +16,7 @@ import TestPanel from '@/components/ide/TestPanel.vue';
 import InfoPanel from '@/components/ide/InfoPanel.vue';
 import CompilerPanel from '@/components/ide/CompilerPanel.vue';
 import TipsPanel from '@/components/ide/TipsPanel.vue';
+import QuestionsPanel from '@/components/ide/QuestionsPanel.vue';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import TeacherHtml from '@/components/ide/TeacherHtml.vue';
 import SubmitDialog from '@/components/ide/SubmitDialog.vue';
@@ -86,6 +87,12 @@ const sidebarTabs = computed(() =>
       title: 'Tipps',
       icon: 'mdi-lightbulb-on-outline',
       visible: [].concat(ide.config.Help?.tips ?? []).length > 0 && !ide.isActionHidden('tips'),
+    },
+    {
+      slug: 'questions',
+      title: 'Fragen',
+      icon: 'mdi-forum-outline',
+      visible: !ide.isActionHidden('lecturer-qa') || !ide.isActionHidden('ai-qa'),
     },
     {
       slug: 'sampleSolution',
@@ -162,7 +169,9 @@ const loadProject = async () => {
     await ide.load(route);
     showTree.value = !ide.isActionHidden('tree-view') && ['owner', 'help', 'submission'].includes(ide.project.userRole);
     openViewFiles();
-    openTab('description');
+    // Lecturers answer help requests
+    openTab(ide.project.userRole === 'help' ? 'questions' : 'description');
+    chat.loadRequestLimit().catch(() => {});
   } catch (error) {
     router.replace({ name: error.response?.status === 401 ? 'Unauthorized' : 'NotFound' });
   } finally {
@@ -474,6 +483,7 @@ watch(() => route.path, loadProject, { immediate: true });
             <InfoPanel v-else-if="rightTab === 'info'" :tabs="sidebarTabs" @open="openTab" />
             <CompilerPanel v-else-if="rightTab === 'compiler'" />
             <TipsPanel v-else-if="rightTab === 'tips'" />
+            <QuestionsPanel v-else-if="rightTab === 'questions'" />
             <SidebarPanel v-else-if="rightTab === 'description'" title="Aufgabe">
               <TeacherHtml :html="ide.description" />
             </SidebarPanel>
