@@ -2,6 +2,12 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import api from '@/config/axios';
 import { useAuthStore } from '@/stores/auth';
+import { useSnackbar } from '@/composables/useSnackbar';
+
+export const saveFailedMessage =
+  'Deine Änderungen konnten nicht gespeichert werden. Vielleicht bist du nicht mehr angemeldet: Melde dich in einem neuen Tab erneut an.';
+
+const snackbar = useSnackbar();
 
 // Inspection routes and their API path
 const inspectionTypes = { IdeHelpRequest: 'helpRequests', IdeSubmission: 'submissions' };
@@ -248,11 +254,13 @@ export const useIdeStore = defineStore('ide', () => {
     if (canSave.value && isModified.value) await save();
   };
 
-  // Before running, testing or submitting: a failed save doesn't block them
+  // Before running, testing or submitting: they send the files themselves, so a failed save is only reported
   const saveIfModified = async () => {
     try {
       await saveChanges();
-    } catch {}
+    } catch {
+      snackbar.trigger('error', saveFailedMessage);
+    }
   };
 
   // Files and context of a Mantra action (compile, run, test) or a submission

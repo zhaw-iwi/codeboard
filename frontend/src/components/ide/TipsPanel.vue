@@ -42,11 +42,15 @@ const canRequest = computed(() => ide.project.userRole === 'user');
 const newest = computed(() => chat.hints.at(-1));
 const older = computed(() => chat.hints.slice(0, -1).reverse());
 
-const loadTips = async () => {
+const loadFailed = ref(false);
+
+// Chat history; a failed load can be retried
+const load = async () => {
+  loadFailed.value = false;
   try {
     await chat.load();
   } catch {
-    error.value = 'Die Tipps konnten nicht geladen werden. Versuche es nochmals.';
+    loadFailed.value = true;
   }
 };
 
@@ -71,19 +75,25 @@ const requestHint = async () => {
   } catch (err) {
     const status = err.response?.status;
     // All tips sent meanwhile: the history shows them; the AI limit is shown by Roby
-    if (status === 409) await loadTips();
+    if (status === 409) await load();
     else if (status !== 429) error.value = 'Der Tipp konnte nicht abgerufen werden. Versuche es nochmals.';
   } finally {
     loading.value = false;
   }
 };
 
-onMounted(loadTips);
+onMounted(load);
 </script>
 
 <template>
   <SidebarPanel title="Tipps zur Aufgabe">
-    <ChatMessage v-if="error" mood="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-if="loadFailed" mood="worried" error>
+      Die Tipps konnten nicht geladen werden.
+      <div class="mt-2">
+        <v-btn variant="tonal" size="small" prepend-icon="mdi-refresh" @click="load">Erneut versuchen</v-btn>
+      </div>
+    </ChatMessage>
+    <ChatMessage v-else-if="error" mood="worried" error>{{ error }}</ChatMessage>
     <ChatMessage v-else-if="notice" mood="worried">{{ notice }}</ChatMessage>
     <ChatMessage v-else-if="canRequest && isLimitShown" mood="worried">
       Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder

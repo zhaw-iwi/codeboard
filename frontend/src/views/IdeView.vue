@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, useTemplateRef } from
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { Splitpanes, Pane } from 'splitpanes';
 import 'splitpanes/dist/splitpanes.css';
-import { useIdeStore } from '@/stores/ide';
+import { useIdeStore, saveFailedMessage } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import { useTestStore } from '@/stores/test';
 import { useChatStore } from '@/stores/chat';
@@ -227,9 +227,9 @@ const save = async () => {
 
   try {
     await ide.save();
-    trigger('success', 'Changes successfully saved.');
+    trigger('success', 'Änderungen gespeichert.');
   } catch {
-    trigger('error', "Unable to save your changes. Maybe you're not logged in anymore. Log in again in a new tab.");
+    trigger('error', saveFailedMessage);
   } finally {
     saving.value = false;
   }

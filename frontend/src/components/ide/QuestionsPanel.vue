@@ -59,18 +59,30 @@ const send = async (action) => {
   }
 };
 
-onMounted(async () => {
+const loadFailed = ref(false);
+
+// Chat history; a failed load can be retried
+const load = async () => {
+  loadFailed.value = false;
   try {
     await chat.load();
   } catch {
-    error.value = 'Die Fragen konnten nicht geladen werden. Versuche es nochmals.';
+    loadFailed.value = true;
   }
-});
+};
+
+onMounted(load);
 </script>
 
 <template>
   <SidebarPanel title="Fragen zur Aufgabe">
-    <ChatMessage v-if="error" mood="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-if="loadFailed" mood="worried" error>
+      Die Fragen konnten nicht geladen werden.
+      <div class="mt-2">
+        <v-btn variant="tonal" size="small" prepend-icon="mdi-refresh" @click="load">Erneut versuchen</v-btn>
+      </div>
+    </ChatMessage>
+    <ChatMessage v-else-if="error" mood="worried" error>{{ error }}</ChatMessage>
     <ChatMessage v-else-if="isLimitShown" mood="worried">
       Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder
       nutzen.
@@ -91,7 +103,9 @@ onMounted(async () => {
     </template>
     <ChatLine v-for="line in newest" :key="line.id" :line="line" />
 
-    <p v-if="!conversations.length && !isUser" class="text-body-2 text-medium-emphasis">Noch keine Fragen.</p>
+    <p v-if="!conversations.length && !isUser && !loadFailed" class="text-body-2 text-medium-emphasis">
+      Noch keine Fragen.
+    </p>
 
     <template v-if="older.length">
       <v-btn
