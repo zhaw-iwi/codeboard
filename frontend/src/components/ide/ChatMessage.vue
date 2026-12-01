@@ -16,7 +16,7 @@ defineProps({
     <v-sheet border rounded="lg" class="flex-grow-1 pa-3 text-body-2 message-text" :class="{ 'message-error': error }">
       <div v-if="title || subtitle || $slots.title" class="mb-2">
         <slot name="title">
-          <div class="font-weight-medium">{{ title }}</div>
+          <div class="font-weight-bold">{{ title }}</div>
         </slot>
         <div v-if="subtitle" class="text-caption text-medium-emphasis">{{ subtitle }}</div>
       </div>

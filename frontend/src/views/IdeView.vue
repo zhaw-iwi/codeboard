@@ -72,6 +72,11 @@ const runProgram = () => (needsCompilation.value ? run.compileAndRun() : run.com
 // Running, testing and submitting exclude each other
 const isBusy = computed(() => run.isRunning || test.isRunning);
 const hasTests = computed(() => test.tests.length > 0 && !ide.isActionHidden('test'));
+const hasTips = computed(
+  () =>
+    !ide.isActionHidden('tips') &&
+    ([].concat(ide.config.Help?.tips ?? []).length > 0 || !ide.isActionHidden('ai-hints')),
+);
 const showSubmit = computed(() => ide.project.isSubmissionAllowed && !ide.isActionHidden('submit'));
 const canSubmit = computed(() => ide.project.userRole === 'user');
 
@@ -86,7 +91,7 @@ const sidebarTabs = computed(() =>
       slug: 'tips',
       title: 'Tipps',
       icon: 'mdi-lightbulb-on-outline',
-      visible: [].concat(ide.config.Help?.tips ?? []).length > 0 && !ide.isActionHidden('tips'),
+      visible: hasTips.value,
     },
     {
       slug: 'questions',

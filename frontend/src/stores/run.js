@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, watch } from 'vue';
 import api from '@/config/axios';
 import { useIdeStore } from '@/stores/ide';
+import { useChatStore } from '@/stores/chat';
 
 const outputLimit = 50000;
 const successMessage = 'Compilation successful';
@@ -26,6 +27,7 @@ const parsePythonError = (text) => {
 
 export const useRunStore = defineStore('run', () => {
   const ide = useIdeStore();
+  const chat = useChatStore();
 
   const output = ref('');
   const isRunning = ref(false);
@@ -65,7 +67,33 @@ export const useRunStore = defineStore('run', () => {
 
   // An error output, or null after a successful compilation; source: 'run' or 'test'
   const setCompilation = (errorOutput, source) => {
-    compilation.value = { error: errorOutput !== null, output: errorOutput ?? '', source, changed: false };
+    compilation.value = {
+      error: errorOutput !== null,
+      output: errorOutput ?? '',
+      source,
+      changed: false,
+      explanationStatus: null,
+      explanation: '',
+    };
+  };
+
+  // AI explanation of the last error, requested once
+  const explainCompilation = async () => {
+    const current = compilation.value;
+    if (!current?.error || current.explanationStatus) return;
+    if (chat.limitReached) {
+      current.explanationStatus = 'limit';
+      return;
+    }
+
+    current.explanationStatus = 'loading';
+    try {
+      const data = await chat.postAi('compilerExplanation', { output: current.output });
+      current.explanation = data?.answer ?? '';
+      current.explanationStatus = 'done';
+    } catch (error) {
+      current.explanationStatus = error.response?.status === 429 ? 'limit' : 'error';
+    }
   };
 
   // Any edit makes the last result outdated
@@ -263,6 +291,7 @@ export const useRunStore = defineStore('run', () => {
     sendInput,
     showCompilerErrors,
     compilationSucceeded,
+    explainCompilation,
     reset,
   };
 });

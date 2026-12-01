@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
@@ -24,8 +24,16 @@ const roby = computed(() => {
   return compilation.error ? { mood: 'worried', text: texts.error } : { mood: 'thumbUp', text: texts.success };
 });
 
-const errorLabel = computed(() =>
-  ide.project.language.startsWith('Python') ? 'Fehlermeldung' : 'Kompilierungsfehler',
+const explanationMoods = { loading: 'neutral', done: 'idea', limit: 'worried', error: 'worried' };
+
+// Errors of a test are explained once the tab is opened
+const canExplain = computed(() => ide.project.userRole === 'user' && !ide.isActionHidden('ai-compiler'));
+watch(
+  () => run.compilation,
+  () => {
+    if (canExplain.value) run.explainCompilation();
+  },
+  { immediate: true },
 );
 </script>
 
@@ -33,12 +41,28 @@ const errorLabel = computed(() =>
   <SidebarPanel title="Compiler-Meldungen">
     <ChatMessage :mood="roby.mood">{{ roby.text }}</ChatMessage>
 
-    <!-- Outdated after an edit -->
-    <div v-if="run.compilation?.error" :class="{ 'opacity-50': run.compilation.changed }">
-      <div class="text-subtitle-2 mb-1">{{ errorLabel }}</div>
+    <!-- The error with its explanation, outdated after an edit -->
+    <ChatMessage
+      v-if="run.compilation?.error"
+      :mood="explanationMoods[run.compilation.explanationStatus] ?? 'neutral'"
+      :title="run.compilation.explanationStatus === 'done' ? 'Erklärung' : ''"
+      :class="{ 'opacity-50': run.compilation.changed }"
+    >
+      <div v-if="run.compilation.explanationStatus" class="mb-3">
+        <template v-if="run.compilation.explanationStatus === 'loading'">
+          Die Erklärung für den Fehler wird geladen...
+          <v-progress-linear indeterminate color="primary" class="mt-2" />
+        </template>
+        <template v-else-if="run.compilation.explanationStatus === 'done'">{{ run.compilation.explanation }}</template>
+        <template v-else-if="run.compilation.explanationStatus === 'limit'">
+          Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche
+          wieder nutzen.
+        </template>
+        <span v-else class="text-error">Die Erklärung konnte nicht geladen werden.</span>
+      </div>
       <v-sheet color="surface-light" rounded class="compiler-output pa-2">{{ run.compilation.output }}</v-sheet>
       <div class="text-caption text-medium-emphasis mt-1">Die Zeilen mit Fehlern sind im Editor rot markiert.</div>
-    </div>
+    </ChatMessage>
   </SidebarPanel>
 </template>
 

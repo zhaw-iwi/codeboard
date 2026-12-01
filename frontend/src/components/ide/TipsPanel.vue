@@ -11,6 +11,7 @@ const chat = useChatStore();
 
 const loading = ref(false);
 const error = ref('');
+const notice = ref('');
 const showOlder = ref(false);
 
 const tips = computed(() => [].concat(ide.config.Help?.tips ?? []));
@@ -27,7 +28,15 @@ const sentIndexes = computed(
         ),
     ),
 );
-const remaining = computed(() => tips.value.filter((tip, index) => !sentIndexes.value.has(index)).length);
+const defaultLeft = computed(() => tips.value.filter((tip, index) => !sentIndexes.value.has(index)).length);
+const isAiEnabled = computed(() => !ide.isActionHidden('ai-hints'));
+const tipLimit = computed(() => ide.config.Help?.tipLimit || 5);
+const remaining = computed(() =>
+  isAiEnabled.value ? Math.max(0, tipLimit.value - chat.hints.length) : defaultLeft.value,
+);
+const useAi = computed(() => isAiEnabled.value && !chat.limitReached);
+const isLimitShown = computed(() => isAiEnabled.value && chat.limitReached && defaultLeft.value === 0);
+const canAsk = computed(() => remaining.value > 0 && !isLimitShown.value);
 const canRequest = computed(() => ide.project.userRole === 'user');
 
 const newest = computed(() => chat.hints.at(-1));
@@ -41,15 +50,29 @@ const loadTips = async () => {
   }
 };
 
+// Without an AI answer the next tip of codeboard.json
+const requestAiHint = async () => {
+  try {
+    const data = await chat.requestAiHint();
+    if (data && !data.line) notice.value = 'Es wurde kein relevanter Tipp für deine aktuelle Lösung gefunden!';
+  } catch (err) {
+    if (defaultLeft.value === 0) throw err;
+    await chat.requestHint();
+  }
+};
+
 const requestHint = async () => {
   loading.value = true;
   error.value = '';
+  notice.value = '';
   try {
-    await chat.requestHint();
+    if (useAi.value) await requestAiHint();
+    else await chat.requestHint();
   } catch (err) {
-    // All tips sent meanwhile: the history shows them
-    if (err.response?.status === 409) await loadTips();
-    else error.value = 'Der Tipp konnte nicht abgerufen werden. Versuche es nochmals.';
+    const status = err.response?.status;
+    // All tips sent meanwhile: the history shows them; the AI limit is shown by Roby
+    if (status === 409) await loadTips();
+    else if (status !== 429) error.value = 'Der Tipp konnte nicht abgerufen werden. Versuche es nochmals.';
   } finally {
     loading.value = false;
   }
@@ -61,6 +84,11 @@ onMounted(loadTips);
 <template>
   <SidebarPanel title="Tipps zur Aufgabe">
     <ChatMessage v-if="error" mood="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-else-if="notice" mood="worried">{{ notice }}</ChatMessage>
+    <ChatMessage v-else-if="canRequest && isLimitShown" mood="worried">
+      Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder
+      nutzen.
+    </ChatMessage>
     <ChatMessage v-else-if="remaining > 0 || !canRequest" mood="neutral">
       Nutze diesen Tab, wenn du Schwierigkeiten hast, diese Aufgabe zu lösen. Drücke auf den grünen Knopf und lass dir
       Tipps zu dieser Aufgabe anzeigen.
@@ -94,7 +122,7 @@ onMounted(loadTips);
         variant="flat"
         prepend-icon="mdi-lightbulb-on-outline"
         :loading="loading"
-        :disabled="remaining === 0"
+        :disabled="!canAsk"
         @click="requestHint"
       >
         Tipp anfordern

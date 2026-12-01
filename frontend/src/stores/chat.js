@@ -70,6 +70,12 @@ export const useChatStore = defineStore('chat', () => {
     if (current === session) lines.value.push(parseLine(data));
   };
 
+  const requestAiHint = async () => {
+    const data = await postAi('hints');
+    if (data?.line) lines.value.push(parseLine(data.line));
+    return data;
+  };
+
   // The server stores the question and Roby's answer
   const askAi = async (question) => {
     const data = await postAi('help', { question });
@@ -110,6 +116,7 @@ export const useChatStore = defineStore('chat', () => {
     loadRequestLimit,
     postAi,
     requestHint,
+    requestAiHint,
     askAi,
     askLecturer,
     answer,
