@@ -40,7 +40,6 @@ const createCompilationError = async (projectId, userId, courseId, filesInDefaul
     projectId,
     userId,
     courseId,
-    responseMessage: '',
   });
 };
 

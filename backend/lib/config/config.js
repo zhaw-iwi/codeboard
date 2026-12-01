@@ -9,7 +9,7 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 process.env.NODE_ENV ||= 'development';
 const env = process.env.NODE_ENV;
-const isTest = env === 'test';
+const port = process.env.PORT || 3000;
 
 // the backend folder
 const rootPath = path.join(__dirname, '../..');
@@ -18,7 +18,7 @@ module.exports = {
   env,
 
   // the port on which Codeboard runs
-  port: process.env.PORT || 3000,
+  port,
 
   // public url of Codeboard (used to verify the signature of LTI requests)
   host: process.env.HOST || 'http://localhost',
@@ -39,13 +39,11 @@ module.exports = {
     host: process.env.DB_HOST || '127.0.0.1',
     username: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
-    database: isTest ? 'codeboard-test' : process.env.DB_NAME || 'codeboard',
+    database: process.env.DB_NAME || 'codeboard',
   },
 
   mongo: {
-    uri: isTest
-      ? 'mongodb://localhost/codeboardLogs-test'
-      : process.env.MONGO_DB_URI || 'mongodb://localhost:27017/cobo_stats',
+    uri: process.env.MONGO_DB_URI || 'mongodb://localhost:27017/cobo_stats',
     options: {
       user: process.env.MONGO_DB_USER,
       pass: process.env.MONGO_DB_PASSWORD,
@@ -53,8 +51,9 @@ module.exports = {
   },
 
   codeboard: {
-    // WebSocket address announced to the browser (e.g. to connect to a container)
-    wsHostname: process.env.WS_HOSTNAME || 'ws://localhost:9000',
+    // WebSocket address announced to the browser (e.g. to connect to a container), required in production;
+    // in development the backend itself, it forwards the streams to Mantra
+    wsHostname: process.env.WS_HOSTNAME || `ws://localhost:${port}`,
   },
 
   // settings of the Mantra service (for compiling and running programs)
@@ -64,18 +63,6 @@ module.exports = {
     port: process.env.MANTRA_PORT || 9090,
     enableProxy: process.env.ENABLE_PROXY === 'true',
     cookieName: 'CoboMantraId',
-  },
-
-  // settings of the Kali service (for unit-testing programs)
-  kali: {
-    url: 'http://127.0.0.1',
-    port: 9091,
-  },
-
-  // settings of the Tara tool service
-  tara: {
-    url: 'http://127.0.0.1',
-    port: 9090,
   },
 
   // login sessions
@@ -91,10 +78,11 @@ module.exports = {
     email: 'roby@zhaw.ch',
   },
 
-  // SMTP server for the mails
+  // SMTP server for the mails and the recipient of new help requests
   mail: {
     host: process.env.MAIL_HOST || '127.0.0.1',
     port: Number(process.env.MAIL_PORT) || 25,
+    helpRequestTo: process.env.HELP_REQUEST_MAIL || '"ZHAW SML Java Kurs" <javakurs.iwi@zhaw.ch>',
   },
 
   // admin user, created at startup
@@ -102,9 +90,6 @@ module.exports = {
     email: process.env.ADMIN_EMAIL,
     password: process.env.ADMIN_PASSWORD,
   },
-
-  // compilation error service
-  compilationErrorSrv: 'http://localhost:80/api/getCompilationErrorMessage',
 
   storeCompilationErrors: false,
 

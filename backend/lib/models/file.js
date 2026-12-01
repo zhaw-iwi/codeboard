@@ -17,7 +17,7 @@ module.exports = (sequelize, DataTypes) => {
   });
 
   File.associate = (models) => {
-    File.belongsTo(models.Project, { foreignKeyConstraint: true, onDelete: 'CASCADE' });
+    File.belongsTo(models.Project, { onDelete: 'CASCADE' });
   };
 
   return File;

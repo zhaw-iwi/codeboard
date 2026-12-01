@@ -17,21 +17,11 @@ module.exports = (sequelize, DataTypes) => {
   });
 
   ChatLine.associate = (models) => {
-    ChatLine.belongsTo(models.Project, {
-      as: 'project',
-      foreignKeyConstraint: true,
-      foreignKey: 'ProjectId',
-      onDelete: 'CASCADE',
-    });
+    ChatLine.belongsTo(models.Project, { as: 'project', foreignKey: 'ProjectId', onDelete: 'CASCADE' });
     // no constraints: the user might be anonymous
     ChatLine.belongsTo(models.User, { as: 'user', constraints: false });
     ChatLine.belongsTo(models.User, { as: 'author', constraints: false });
-    ChatLine.belongsTo(models.HelpRequest, {
-      as: 'subject',
-      foreignKey: 'subjectId',
-      constraints: false,
-      defaultValue: -1,
-    });
+    ChatLine.belongsTo(models.HelpRequest, { as: 'subject', foreignKey: 'subjectId', constraints: false });
   };
 
   return ChatLine;

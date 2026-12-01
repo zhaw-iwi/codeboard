@@ -24,9 +24,9 @@ module.exports = (sequelize, DataTypes) => {
   });
 
   UserProject.associate = (models) => {
-    UserProject.belongsTo(models.Project, { as: 'project', foreignKeyConstraint: true, onDelete: 'CASCADE' });
-    UserProject.belongsTo(models.User, { as: 'user', foreignKeyConstraint: true, onDelete: 'CASCADE' });
-    // no constraints: the version might not belong to a course
+    UserProject.belongsTo(models.Project, { as: 'project', onDelete: 'CASCADE' });
+    UserProject.belongsTo(models.User, { as: 'user', onDelete: 'CASCADE' });
+    // courseId is NULL without a course; foreignKeyConstraint still creates the foreign key to Courses
     UserProject.belongsTo(models.Course, { as: 'course', foreignKeyConstraint: true, constraints: false });
   };
 

@@ -56,7 +56,7 @@ const sendTeacherAddedAnswerMail = async (email, name, projectName) =>
 const sendStudentRequestsHelpMail = async (name, projectName, courseName, chatLineReference) =>
   transport.sendMail({
     from: sender,
-    to: '"ZHAW SML Java Kurs" <javakurs.iwi@zhaw.ch>',
+    to: config.mail.helpRequestTo,
     subject: `Neue Hilfe-Anfrage${courseName ? ' (' + courseName + ')' : ''}`,
     text:
       `Hallo\n\n` +

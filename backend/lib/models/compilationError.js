@@ -17,22 +17,6 @@ module.exports = (sequelize, DataTypes) => {
 
     // the files that were hidden at the time of the compilation
     hiddenFilesDump: 'MEDIUMTEXT',
-
-    // the response of the compilation error message service
-    responseMessage: {
-      type: DataTypes.TEXT,
-      default: '',
-    },
-
-    // the user's rating of the response
-    rating: {
-      type: DataTypes.INTEGER(1),
-      validate: {
-        min: 0,
-        max: 5,
-      },
-      default: 0,
-    },
   });
 
   CompilationError.associate = (models) => {

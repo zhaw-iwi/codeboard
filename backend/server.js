@@ -43,39 +43,28 @@ if (proxyMantra) {
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// kept for the login check of WebSocket upgrades
-let sessionMiddleware;
-if (env === 'test') {
-  // in-memory session store
-  sessionMiddleware = session({
-    name: config.sessionSettings.cookieName,
-    secret: config.sessionSettings.secret,
-    resave: true,
-    saveUninitialized: true,
-  });
-} else {
-  // Mongo DB for the logs
-  (async () => {
-    await mongoose.connect(config.mongo.uri, config.mongo.options);
-    console.log('Connected to Mongo DB for logging');
-  })().catch(exitOnStartupError);
+// Mongo DB for the logs
+(async () => {
+  await mongoose.connect(config.mongo.uri, config.mongo.options);
+  console.log('Connected to Mongo DB for logging');
+})().catch(exitOnStartupError);
 
-  sessionMiddleware = session({
-    name: config.sessionSettings.cookieName,
-    secret: config.sessionSettings.secret,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      maxAge: 14 * 24 * 60 * 60 * 1000, // 14 days
-    },
-    store: MongoStore.create({
-      mongoUrl: config.sessionSettings.uri,
-      ttl: 14 * 24 * 60 * 60, // 14 days
-      autoRemove: 'native',
-      collectionName: 'sessions',
-    }),
-  });
-}
+// kept for the login check of WebSocket upgrades
+const sessionMiddleware = session({
+  name: config.sessionSettings.cookieName,
+  secret: config.sessionSettings.secret,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    maxAge: 14 * 24 * 60 * 60 * 1000, // 14 days
+  },
+  store: MongoStore.create({
+    mongoUrl: config.sessionSettings.uri,
+    ttl: 14 * 24 * 60 * 60, // 14 days
+    autoRemove: 'native',
+    collectionName: 'sessions',
+  }),
+});
 app.use(sessionMiddleware);
 
 app.use(passport.initialize());
@@ -144,9 +133,14 @@ if (env === 'development') {
 
 if (env === 'production') {
   (async () => {
+    // the browser would get the development default and couldn't open the program output
+    const hasWsHostname = Boolean(process.env.WS_HOSTNAME);
+    if (!hasWsHostname) throw new Error('WS_HOSTNAME is not set.');
+
     await seedDb();
     server.listen(config.port, config.listenHost, onListening);
   })().catch(exitOnStartupError);
 }
 
-module.exports = app;
+const isKnownEnv = ['development', 'production'].includes(env);
+if (!isKnownEnv) exitOnStartupError(new Error(`Unknown NODE_ENV: ${env}`));

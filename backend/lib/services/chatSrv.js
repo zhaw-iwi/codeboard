@@ -112,6 +112,7 @@ const getChatLines = async (username, projectId) => {
       { model: User, as: 'author', attributes: ['username', 'name'] },
       { model: HelpRequest, as: 'subject', attributes: ['status'] },
     ],
+    order: [['id', 'ASC']],
   });
 };
 

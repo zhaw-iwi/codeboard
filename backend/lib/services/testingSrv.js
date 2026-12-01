@@ -1,6 +1,5 @@
 /**
  * Input/output tests of the student code.
- * todo rename to testingSrv.js
  * @author Janick Michot
  */
 const mantraSrv = require('./mantraSrv.js');

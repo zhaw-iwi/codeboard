@@ -29,7 +29,9 @@ const isRequestAuthorized = async (req) => {
   const expectedSignature = oauthSignature.generate(req.method, url, parameters, prj.ltiSecret, '', {
     encodeSignature: false,
   });
-  return signature === expectedSignature;
+  const received = Buffer.from(String(signature ?? ''));
+  const expected = Buffer.from(expectedSignature);
+  return received.length === expected.length && crypto.timingSafeEqual(received, expected);
 };
 
 /**

@@ -17,7 +17,7 @@ const config = require('../config/config.js');
 const templateSrv = require('../services/templateSrv.js');
 const compilationSrv = require('../services/compilationSrv.js');
 const mantraSrv = require('../services/mantraSrv.js');
-const ioTestingSrv = require('../services/ioTestingSrv.js');
+const testingSrv = require('../services/testingSrv.js');
 const logSrv = require('../services/logSrv.js');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 
@@ -313,9 +313,14 @@ const putProjectSettings = async (req, res) => {
  */
 const deleteProject = async (req, res) => {
   try {
-    // TODO: check that destroy() also deletes the rows in ProjectsOwners and ProjectsUsers (onDelete: 'CASCADE')
-    const prj = await db.Project.findByPk(req.params.projectId);
-    await prj.destroy();
+    // the links are removed explicitly, older databases may lack ON DELETE CASCADE
+    await db.sequelize.transaction(async (transaction) => {
+      const prj = await db.Project.findByPk(req.params.projectId, { transaction });
+      await prj.setOwnerSet([], { transaction });
+      await prj.setUserSet([], { transaction });
+      await prj.setCourseSet([], { transaction });
+      await prj.destroy({ transaction });
+    });
 
     res.status(200).json({ message: 'Project successfully deleted.' });
   } catch (err) {
@@ -516,7 +521,7 @@ const runAction = async (req, res) => {
   try {
     let result;
     if (isCompilation) result = await compilationSrv.compile(data);
-    else if (isTest) result = await ioTestingSrv.ioTestSingle(data);
+    else if (isTest) result = await testingSrv.ioTestSingle(data);
     else result = await mantraSrv.executeCommand(data);
 
     logSrv.addActionLog(req, start, data, '');
@@ -674,7 +679,7 @@ const submit = async (req, res, isOwner) => {
     const hiddenFileSet = protectedFiles.filter((file) => file.isHidden);
     data.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
 
-    const { ioTests } = await ioTestingSrv.testProjectForSubmission(data);
+    const { ioTests } = await testingSrv.testProjectForSubmission(data);
     const numTestsPassed = ioTests.filter((test) => test.status === 'success').length;
     const result = ioTests.length ? numTestsPassed / ioTests.length : 0;
 

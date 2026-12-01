@@ -47,12 +47,7 @@ module.exports = (sequelize, DataTypes) => {
     // no constraints: the user might be anonymous, the LTI session and the course might not exist
     Submission.belongsTo(models.User, { as: 'user', constraints: false });
     Submission.belongsTo(models.LtiSession, { as: 'ltiSession', constraints: false });
-    Submission.belongsTo(models.Course, {
-      as: 'course',
-      foreignKeyConstraint: true,
-      constraints: false,
-      defaultValue: -1,
-    });
+    Submission.belongsTo(models.Course, { as: 'course', constraints: false });
   };
 
   return Submission;
