@@ -91,6 +91,16 @@ const getSentTipIndexes = async function (userId, projectId, tips) {
 };
 
 /**
+ * Number of tips the user has got for the project, from codeboard.json and the AI
+ * @param userId
+ * @param projectId
+ * @returns {Promise<number>}
+ */
+const countHintChatLines = function (userId, projectId) {
+  return ChatLine.count({ where: { userId, ProjectId: projectId, type: ['hint', 'hintChatbot'] } });
+};
+
+/**
  * Returns all chatlines for user and project
  *
  * @param username
@@ -195,63 +205,12 @@ const addChatLine = function (user, projectId, options = {}) {
     });
 };
 
-/**
- * Updates an existing chatline
- *
- * @param updateData
- * @returns {*}
- */
-const updateChatLine = async function (id, updateData) {
-  // check if the chatline exists
-  const chatLine = await ChatLine.findByPk(id);
-  if (!chatLine) {
-    throw new Error('ChatLine not found');
-  }
-
-  // update the chatline with the new data
-  return await ChatLine.update(updateData, {
-    where: { id: id },
-  });
-};
-
-/**
- * Deletes a chatline
- *
- * @param chatIds
- * @param userId
- * @param projectId
- */
-const deleteChatLines = async function (chatIds, projectId, userId) {
-  // fetch chat lines first to validate ownership
-  const chatlines = await ChatLine.findAll({
-    where: {
-      id: chatIds,
-      userId,
-      projectId,
-    },
-  });
-
-  if (chatlines.length !== chatIds.length) {
-    throw new Error('One or more chatlines not found or access denied');
-  }
-
-  // delete the chat lines
-  return await ChatLine.destroy({
-    where: {
-      id: chatIds,
-      userId,
-      projectId,
-    },
-  });
-};
-
 // export the service functions
 module.exports = {
   getChatLine,
   getHintChatLinesForProject,
   getSentTipIndexes,
+  countHintChatLines,
   getChatLines,
   addChatLine,
-  updateChatLine,
-  deleteChatLines,
 };

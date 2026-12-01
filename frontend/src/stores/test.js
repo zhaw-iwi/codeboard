@@ -39,7 +39,7 @@ export const useTestStore = defineStore('test', () => {
 
       // Python has no compiler, Mantra would only run the program
       if (!ide.project.language.startsWith('Python')) {
-        const compilation = await post({ ...payload, action: 'compile', stream: false, useAIHelp: false });
+        const compilation = await post({ ...payload, action: 'compile', stream: false });
         if (!active()) return;
 
         // The first test fails, the others don't run

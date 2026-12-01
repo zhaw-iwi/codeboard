@@ -19,6 +19,7 @@ const projectSrv = require('../services/projectSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
 const ltiSrv = require('../services/ltiSrv.js');
 const courseSrv = require('../services/courseSrv.js');
+const { isCourseOfProject } = courseSrv;
 const chatSrv = require('../services/chatSrv.js');
 const config = require('../config/config.js');
 const templateSrv = require('../services/templateSrv.js');
@@ -231,7 +232,8 @@ const getSampleSolution = async function (req, res) {
   const courseId = req.query.courseId ? Number(req.query.courseId) : null;
 
   try {
-    if (!(await isCourseOfProject(courseId, projectId))) {
+    const isValidCourse = await isCourseOfProject(courseId, projectId);
+    if (!isValidCourse) {
       return res.status(400).json({ msg: 'The project is not part of the course.' });
     }
 
@@ -483,9 +485,6 @@ const putProject = async function (req, res) {
   }
 };
 
-const isCourseOfProject = async (courseId, projectId) =>
-  courseId === null || (Number.isInteger(courseId) && courseSrv.isProjectInCourse(courseId, projectId));
-
 /**
  * Save a a version of a project for a user must access project via a course (but not the owner of the project).
  * Assumes: a valid projectId
@@ -499,7 +498,8 @@ const putProjectForUser = async function (req, res) {
   const msg = 'User project successfully saved.';
 
   try {
-    if (!(await isCourseOfProject(courseId, projectId))) {
+    const isValidCourse = await isCourseOfProject(courseId, projectId);
+    if (!isValidCourse) {
       return res.status(400).json({ msg: 'The project is not part of the course.' });
     }
 
@@ -1023,7 +1023,8 @@ const submit = async function (req, res, isOwner) {
   const data = Object.assign(req.body, { projectId, userId, courseId });
 
   try {
-    if (!(await isCourseOfProject(courseId, projectId))) {
+    const isValidCourse = await isCourseOfProject(courseId, projectId);
+    if (!isValidCourse) {
       return res.status(400).json({ msg: 'The project is not part of the course.' });
     }
 
@@ -1144,9 +1145,14 @@ const helpRequest = async function (req, res, isOwner) {
   const projectId = req.params.projectId;
   const data = req.body;
   const courseId = data.courseId ?? null;
+  const question = typeof data.question === 'string' ? data.question.trim() : '';
+  if (!question || question.length > 2000) {
+    return res.status(400).json({ msg: 'The question must have 1 to 2000 characters.' });
+  }
 
   try {
-    if (!(await isCourseOfProject(courseId, projectId))) {
+    const isValidCourse = await isCourseOfProject(courseId, projectId);
+    if (!isValidCourse) {
       return res.status(400).json({ msg: 'The project is not part of the course.' });
     }
 
@@ -1164,7 +1170,22 @@ const helpRequest = async function (req, res, isOwner) {
       ltiSessionId: data.hasLtiData ? data.ltiData.ltiSessionId : -1,
       courseId: courseId,
     });
-    res.status(200).json(helpRequest);
+
+    // The question in the chat, the owners get a mail
+    const chatLine = await chatSrv.addChatLine(req.user.username, projectId, {
+      author: req.user.username,
+      messageType: 'helpRequest',
+      helpRequestId: helpRequest.id,
+      message: JSON.stringify({
+        cardHeader: 'Hilfe angefragt',
+        cardBody: question,
+        cardType: 'help',
+        cardReference: `/projects/${projectId}/helprequests/${helpRequest.id}`,
+      }),
+    });
+    if (!chatLine) throw new Error('The question could not be stored.');
+
+    res.status(200).json(chatLine);
   } catch (err) {
     console.log(err);
     res.status(500).json({ msg: 'Error while create a help request.' });
@@ -1183,12 +1204,14 @@ const hint = async function (req, res, isOwner) {
   const courseId = req.body.courseId ?? null;
 
   try {
-    if (!(await isCourseOfProject(courseId, projectId))) {
+    const isValidCourse = await isCourseOfProject(courseId, projectId);
+    if (!isValidCourse) {
       return res.status(400).json({ msg: 'The project is not part of the course.' });
     }
 
     const projectConfig = await projectSrv.getProjectConfig(projectId);
-    if (!isOwner && (await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'tips'))) {
+    const areTipsHidden = await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'tips');
+    if (!isOwner && areTipsHidden) {
       return res.status(403).json({ msg: 'Tips are disabled for this project.' });
     }
 

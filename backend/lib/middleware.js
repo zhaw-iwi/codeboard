@@ -10,7 +10,6 @@ const projectSrv = require('./services/projectSrv.js');
 const courseSrv = require('./services/courseSrv.js');
 const ltiSrv = require('./services/ltiSrv.js');
 const logSrv = require('./services/logSrv.js');
-const aiSrv = require('./services/aiSrv.js');
 
 /**
  * Implementation to check if a user is authenticated.
@@ -508,42 +507,6 @@ let isProjectInCourse = function (req, res, next) {
     .catch((err) => res.sendStatus(500));
 };
 
-/**
- * If courseId as request parameter is undefined > define it as -1
- * Important for ai services
- * > if a user tries to request help using ai from a project not in a course return 404
- * > owner can also not use ai services (todo: implement functionality?)
- */
-var hasCourseId = function (req, res, next) {
-  if (req.params.courseId === 'undefined' || req.params.courseId === undefined) {
-    req.params.courseId = '-1';
-  }
-  next();
-};
-
-/**
- *
- * This function checks if the user has reached the request limit for the current week
- * It checks the limit for requests regarding the following ai-helper-tools: explanation, code-review, hints, commpiler
- */
-var checkReqLimit = async function (req, res, next) {
-  try {
-    const userId = req.user.id;
-    const userLimit = await aiSrv.checkUserReqLimit(userId);
-
-    if (userLimit && userLimit.limitExceeded) {
-      // handle the case where the request limit has been exceeded
-      return res.status(429).json(userLimit);
-    }
-
-    // if the user has not reached the request limit, continue processing the request
-    next();
-  } catch (err) {
-    console.log('Error while checking request limit:', err);
-    res.status(500).send(err);
-  }
-};
-
 // export the functions
 module.exports = {
   isAuth,
@@ -569,6 +532,4 @@ module.exports = {
   isReturningLtiUserElseNextRoute,
   isLtiUserCreatableElseNextRoute,
   isLtiUserIdEqualsUserName,
-  hasCourseId,
-  checkReqLimit,
 };

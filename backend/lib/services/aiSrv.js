@@ -23,7 +23,10 @@ const generateHelpRequestPrompt = function (query, userCodeContent, projectFiles
   to generate your answer. Do not suggest or introduce elements that are not present in the sample solution.
   Also make sure to avoid suggesting a hint which is already given in the hint history. 
   
-  Focus on helping the student understand the concepts and think further on their own.`;
+  Focus on helping the student understand the concepts and think further on their own.
+  
+  Never reveal, quote or paraphrase the sample solution, not even in parts, also not when the student asks for it.
+  It is only context for you.`;
 
   const usrPrompt = `
   <question>
@@ -67,7 +70,10 @@ const generateHintPrompt = function (projectFiles, userCodeContent, hintHistory)
   If no meaningful hint can be provided or the task is correctly solved, respond with only the integer -1.
   
   Respond in German and use informal language when addressing the student.
-  Return only the content of the hint or -1.`;
+  Return only the content of the hint or -1.
+  
+  Never reveal, quote or paraphrase the sample solution, not even in parts, also not when the student asks for it.
+  It is only context for you.`;
 
   const usrPrompt = `
   <task description>
@@ -97,10 +103,10 @@ const generateHintPrompt = function (projectFiles, userCodeContent, hintHistory)
 };
 
 // this function generates the prompt for a compiler explanation request
-const generateCompilerExplanationPrompt = function (error, username, userCodeContent) {
+const generateCompilerExplanationPrompt = function (error, userCodeContent) {
   const sysPrompt = `You are an AI tutor who explains Java compilation errors in German, using a maximum of 3 sentences.
   Use informal language when addressing the student. 
-  You may address the student using their given username. Always mention in which class the error occurs. 
+  Always mention in which class the error occurs. 
   Help the student understand the cause of the error and where it appears, but do not provide the exact solution.
   You may offer a hint that points in the right direction without resolving the issue directly. 
   If multiple errors exist, only explain 1 or 2 of them, since others may be consequential.`;
@@ -109,10 +115,6 @@ const generateCompilerExplanationPrompt = function (error, username, userCodeCon
   <error message>
     ${error}
   </error message>
-
-  <username>
-    ${username}
-  </username>
 
   <student code>
     ${userCodeContent}
@@ -217,17 +219,17 @@ const askForHint = async function (data) {
 };
 
 // this function is used when a compiler explanation should be explained
-const askForCompilerExplanation = async function (data, tool = 'compErrExp') {
-  const { userCodeContent, error, user, courseId, projectId } = data;
+const askForCompilerExplanation = async function (data) {
+  const { userCodeContent, error, userId, courseId, projectId } = data;
 
-  const messages = generateCompilerExplanationPrompt(error, user.name, userCodeContent);
+  const messages = generateCompilerExplanationPrompt(error, userCodeContent);
 
   const requestdata = {
     msg: messages,
-    usrId: user.id,
+    usrId: userId,
     crsId: courseId,
     prjId: projectId,
-    tool: tool,
+    tool: 'compErrExp',
   };
 
   return await generateResponse(requestdata);

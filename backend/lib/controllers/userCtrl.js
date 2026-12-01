@@ -69,7 +69,8 @@ const putPassword = async function (req, res) {
     });
     if (!usr) return res.status(404).json({ msg: 'User does not exist.' });
 
-    if (!coboUtil.verifyPassword(currentPassword, usr.password, usr.salt)) {
+    const isPasswordCorrect = coboUtil.verifyPassword(currentPassword, usr.password, usr.salt);
+    if (!isPasswordCorrect) {
       return res.status(403).json({ msg: 'Incorrect current password.' });
     }
 

@@ -52,7 +52,8 @@ passport.use(
         if (!user) {
           return cb(null, false, { message: 'User is not registered.' });
         }
-        if (!util.verifyPassword(password, user.password, user.salt)) {
+        const isPasswordCorrect = util.verifyPassword(password, user.password, user.salt);
+        if (!isPasswordCorrect) {
           return cb(null, false, { message: 'Incorrect password' });
         }
         return cb(null, {
@@ -64,8 +65,8 @@ passport.use(
       } catch (err) {
         return cb(err);
       }
-    }
-  )
+    },
+  ),
 );
 
 /**
@@ -101,7 +102,8 @@ passport.use(
           return cb(null, false, { message: 'User is not registered.' });
         }
         // error: incorrect password
-        if (!util.verifyPassword(password, user.password, user.salt)) {
+        const isPasswordCorrect = util.verifyPassword(password, user.password, user.salt);
+        if (!isPasswordCorrect) {
           console.log('Incorrect password');
           return cb(null, false, { message: 'Incorrect password' });
         }
@@ -110,8 +112,8 @@ passport.use(
       } catch (err) {
         return cb(err);
       }
-    }
-  )
+    },
+  ),
 );
 
 module.exports = passport;

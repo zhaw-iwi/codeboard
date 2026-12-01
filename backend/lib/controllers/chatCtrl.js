@@ -8,41 +8,47 @@
 
 'use strict';
 
-const config = require('../config/config');
+const db = require('../models');
 const chatSrv = require('../services/chatSrv.js');
+const userSrv = require('../services/userSrv.js');
 const compilationSrv = require('../services/compilationSrv.js');
 
 /**
- * Function to add a single chat line. A chat line refers to one project and one user
- * @param req
+ * Answer of a project owner in the chat of a user: refers to the newest help request of the user
+ * and marks the open ones as answered.
+ * Assumes: the request is from an owner of the project (route)
+ * @param req req.body.message the answer as plain text
  * @param res
  */
-const addChatLine = function (req, res) {
-  // if author avatar, change author name to the name specified in the configuration
-  if (req.body.author === 'avatar') {
-    req.body.author = config.avatarSettings.name;
-  }
+const addChatLine = async function (req, res) {
+  const { username, projectId } = req.params;
+  const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+  if (!message) return res.status(400).json({ msg: 'The answer is empty.' });
 
-  // prepare chat line values
-  let chatLineOptions = {
-    author: req.body.author,
-    message: req.body.aMessage || '',
-    messageType: req.body.type || 'text',
-    helpRequestId: req.body.helpRequestId || -1,
-  };
+  try {
+    const user = await userSrv.getUser(username);
+    const helpRequest = user
+      ? await db.HelpRequest.findOne({ where: { projectId, userId: user.id }, order: [['createdAt', 'DESC']] })
+      : null;
+    if (!helpRequest) return res.status(404).json({ msg: 'The user has no help request for this project.' });
 
-  // create chat line via chatSrv
-  chatSrv
-    .addChatLine(req.params.username, req.params.projectId, chatLineOptions)
-    .then(function (chatLine) {
-      // load new chat line with all dependencies
-      chatSrv.getChatLine(chatLine.id).then(function (chatLine) {
-        res.status(200).json(chatLine);
-      });
-    })
-    .catch(function (error) {
-      res.status(500).json(error);
+    await db.HelpRequest.update(
+      { status: 'answered' },
+      { where: { projectId, userId: user.id, status: 'unanswered' } },
+    );
+    const chatLine = await chatSrv.addChatLine(username, projectId, {
+      author: req.user.username,
+      message,
+      messageType: 'helpRequestAnswer',
+      helpRequestId: helpRequest.id,
     });
+    if (!chatLine) throw new Error('The answer could not be stored.');
+
+    res.status(200).json(chatLine);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ msg: 'Error while sending the answer.' });
+  }
 };
 
 /**
@@ -60,28 +66,6 @@ const getChatHistory = function (req, res) {
       console.log(error);
       res.status(500).json(error);
     });
-};
-
-/**
- * Function to delete a chatbox.
- * @param req
- * @param res
- */
-const deleteChatLine = async function (req, res) {
-  try {
-    const { projectId } = req.params;
-    const { chatIds } = req.body;
-    if (!chatIds || chatIds.length === 0) {
-      return res.status(400).json({ message: 'No chat line IDs provided' });
-    }
-
-    await chatSrv.deleteChatLines(chatIds, projectId, req.user.id);
-
-    res.status(200).json({ message: 'Chatboxes deleted successfully' });
-  } catch (err) {
-    console.error('Error deleting chat line:', err);
-    res.status(500).json({ message: 'Internal server error' });
-  }
 };
 
 /**
@@ -109,6 +93,5 @@ const rateErrorCompilationMessage = function (req, res) {
 module.exports = {
   addChatLine: addChatLine,
   getChatHistory: getChatHistory,
-  deleteChatLine: deleteChatLine,
   rateErrorCompilationMessage: rateErrorCompilationMessage,
 };

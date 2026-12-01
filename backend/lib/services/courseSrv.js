@@ -7,9 +7,8 @@
 
 'use strict';
 
-
 const { Course, User, Project } = require('../models');
-const db = require("../models");
+const db = require('../models');
 
 /**
  * Returns a promise that resolves to an array that contains
@@ -18,14 +17,11 @@ const db = require("../models");
  * @returns {Promise<[]>}
  */
 let getCourseOwners = function (courseId) {
-    return Course.findByPk(courseId, {
-        include: [
-            { model: User, as: 'courseOwnerSet', attributes: ['id', 'username']}
-        ]
-    })
-        .then(course => {
-            return (course) ? course.courseOwnerSet : [];
-        });
+  return Course.findByPk(courseId, {
+    include: [{ model: User, as: 'courseOwnerSet', attributes: ['id', 'username'] }],
+  }).then((course) => {
+    return course ? course.courseOwnerSet : [];
+  });
 };
 
 /**
@@ -34,11 +30,10 @@ let getCourseOwners = function (courseId) {
  * @param username
  * @returns {Promise<boolean>}
  */
-let isCourseOwner = function(courseId, username) {
-    return getCourseOwners(courseId)
-        .then(courseOwnerSet => {
-            return courseOwnerSet.some(owner => owner.username === username);
-        });
+let isCourseOwner = function (courseId, username) {
+  return getCourseOwners(courseId).then((courseOwnerSet) => {
+    return courseOwnerSet.some((owner) => owner.username === username);
+  });
 };
 
 /**
@@ -48,17 +43,13 @@ let isCourseOwner = function(courseId, username) {
  * @returns {*}
  */
 let isProjectInCourse = function (courseId, projectId) {
-    return Course.count({
-        where: {
-            id: courseId
-        },
-        include: [
-            { model: Project, as: 'projectSet', where: {id: projectId} }
-        ]
-    })
-        .then(numCourse => (numCourse === 1));
+  return Course.count({
+    where: {
+      id: courseId,
+    },
+    include: [{ model: Project, as: 'projectSet', where: { id: projectId } }],
+  }).then((numCourse) => numCourse === 1);
 };
-
 
 /**
  * Returns a promise that resolves to a course by the given id
@@ -66,12 +57,11 @@ let isProjectInCourse = function (courseId, projectId) {
  * @param attributes
  * @returns {Promise<Model | null> | Promise<Model>}
  */
-let getCourseById = function(courseId, attributes = ['id', 'coursename']) {
-    return Course.findByPk(courseId, {
-        attributes: attributes
-    });
+let getCourseById = function (courseId, attributes = ['id', 'coursename']) {
+  return Course.findByPk(courseId, {
+    attributes: attributes,
+  });
 };
-
 
 /**
  * Stores the IDE actions that are disabled for users of a course
@@ -79,16 +69,24 @@ let getCourseById = function(courseId, attributes = ['id', 'coursename']) {
  * @param value action names separated by "|"
  */
 let saveDisabledActions = async function (courseId, value) {
-    if (typeof value !== 'string') return;
-    const [option] = await db.CourseOption.findOrCreate({
-        where: { courseId: courseId, option: 'userDisabledActions' },
-        defaults: { value: value }
-    });
-    await option.update({ value: value });
+  if (typeof value !== 'string') return;
+  const [option] = await db.CourseOption.findOrCreate({
+    where: { courseId: courseId, option: 'userDisabledActions' },
+    defaults: { value: value },
+  });
+  await option.update({ value: value });
 };
 
+/**
+ * True for no course (null) or a course that contains the project
+ * @param courseId the course ID of a request body
+ * @param projectId
+ */
+const isCourseOfProject = async (courseId, projectId) =>
+  courseId === null || (Number.isInteger(courseId) && isProjectInCourse(courseId, projectId));
 
 exports.isCourseOwner = isCourseOwner;
 exports.isProjectInCourse = isProjectInCourse;
+exports.isCourseOfProject = isCourseOfProject;
 exports.getCourseById = getCourseById;
 exports.saveDisabledActions = saveDisabledActions;

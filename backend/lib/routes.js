@@ -414,15 +414,8 @@ module.exports = function (app) {
     chatCtrl.getChatHistory,
   );
   app.get('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.getChatHistory);
-  app.post(
-    '/api/chat/:username/:projectId',
-    mw.isValidProjectId,
-    mw.isAuth,
-    mw.isOwnerElseNextRoute,
-    chatCtrl.addChatLine,
-  );
-  app.post('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.addChatLine);
-  app.post('/api/projects/:projectId/chats/delete', mw.isValidProjectId, mw.isAuth, chatCtrl.deleteChatLine);
+  // answers of the project owners; the server writes all other chat lines
+  app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwner, chatCtrl.addChatLine);
 
   // app.put('/api/chat/chatLines/:chatLineId', mw.isAuth, chatCtrl.rateChatLine);
   // app.put('/api/chat/chatLines/:chatLineId', mw.isAuth, chatCtrl.rateErrorCompilationMessage); // todo replace by general chatLine rating
@@ -433,41 +426,20 @@ module.exports = function (app) {
 
   /** Routes related to AI integration (hints/compiler-messages) **/
   app.get('/api/users/:username/requestLimit', mw.isAuth, mw.isSelf, aiCtrl.getRemainingRequests);
-  app.post(
-    '/api/courses/:courseId/projects/:projectId/ai/hints',
-    mw.isAuth,
-    mw.hasCourseId,
-    mw.checkReqLimit,
-    aiCtrl.getRelevantHint,
-  );
-  app.post(
-    '/api/courses/:courseId/projects/:projectId/ai/compilerExplanation',
-    mw.isAuth,
-    mw.hasCourseId,
-    mw.checkReqLimit,
-    aiCtrl.getCompilerExplanation,
-  );
-  app.post(
-    '/api/courses/:courseId/projects/:projectId/ai/codeExplanation',
-    mw.isAuth,
-    mw.hasCourseId,
-    mw.checkReqLimit,
-    aiCtrl.getCodeExplanation,
-  );
-  app.post(
-    '/api/courses/:courseId/projects/:projectId/ai/codeReview',
-    mw.isAuth,
-    mw.hasCourseId,
-    mw.checkReqLimit,
-    aiCtrl.getCodeReview,
-  );
-  app.post(
-    '/api/courses/:courseId/projects/:projectId/ai/help',
-    mw.isAuth,
-    mw.hasCourseId,
-    mw.checkReqLimit,
-    aiCtrl.getHelp,
-  );
+  // users with access to the project, like submissions; the controller checks the course and the ai-* switches
+  const aiTools = {
+    help: aiCtrl.getHelp,
+    hints: aiCtrl.getRelevantHint,
+    compilerExplanation: aiCtrl.getCompilerExplanation,
+    codeExplanation: aiCtrl.getCodeExplanation,
+    codeReview: aiCtrl.getCodeReview,
+  };
+  for (const [tool, handler] of Object.entries(aiTools)) {
+    const path = `/api/projects/:projectId/ai/${tool}`;
+    app.post(path, mw.isValidProjectId, mw.isAuth, mw.isUserElseNextRoute, handler);
+    app.post(path, mw.isLtiUserElseNextRoute, handler);
+    app.post(path, mw.isPublicProject, handler);
+  }
   app.get('/api/ai/stats', mw.isAuth, mw.isAdmin, aiCtrl.getUsageStats);
 
   // All undefined api routes should return a 404

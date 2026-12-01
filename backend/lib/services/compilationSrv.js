@@ -15,8 +15,6 @@ const path = require('path');
 const { CompilationError, User, Project, Course } = require('../models');
 const projectSrv = require('./projectSrv');
 const mantraSrv = require('./mantraSrv');
-const userSrv = require('./userSrv');
-const aiSrv = require('./aiSrv');
 const bluebird = require('bluebird');
 const { postAsync, getAsync } = bluebird.promisifyAll(require('request'));
 const config = require('../config/config.js');
@@ -52,29 +50,9 @@ const createCompilationError = async function (projectId, userId, courseId, file
 };
 
 /**
- * Explains the compilation error using GPT
- * @param aCompilationError
- * @param data
- */
-const compilerErrorAI = async function (aCompilationError, data) {
-  const courseId = data.courseId ? data.courseId : -1;
-  const user = await userSrv.getUserById(data.userId);
-  const userCodeContent = await projectSrv.getAllChangeableUserFiles(data.userId, courseId, data.projectId);
-  const dataAI = {
-    userCodeContent: userCodeContent,
-    error: aCompilationError.output,
-    user: user,
-    courseId: courseId,
-    projectId: data.projectId,
-  };
-  return aiSrv.askForCompilerExplanation(dataAI, 'compErrExpTest');
-};
-
-/**
  * This method defines what happens when a compilation error occurs (test-button => action: "compile").
  * At the moment this method is only used for compilations without websocket. So. data.stream = false todo
- * The error is stored (storeCompilationErrors) and explained by the AI if asked for;
- * without the explanation the student still has the compiler output.
+ * The error is stored (storeCompilationErrors); the IDE asks the AI routes for an explanation.
  *
  * @param aCompilationError
  * @param data
@@ -97,17 +75,6 @@ const onCompilationError = async function (aCompilationError, data) {
     }
   }
 
-  if (!data.useAIHelp) return aCompilationError;
-
-  try {
-    // no explanation once the user has reached the request limit of this week
-    const userLimit = await aiSrv.checkUserReqLimit(data.userId);
-    if (!userLimit?.limitExceeded) {
-      aCompilationError.compErrorHelpMessage = await compilerErrorAI(aCompilationError, data);
-    }
-  } catch (err) {
-    console.log(err);
-  }
   return aCompilationError;
 };
 

@@ -281,33 +281,29 @@ const getAllStaticFilesOfProject = async function (projectId) {
 };
 
 /**
- * Returns the content of all changable user files in a project
+ * Returns the content of all files the user can change: from the saved version,
+ * without one from the project (not the hidden files)
  * @param {string} userId the id of the current logged in user
- * @param {number} courseId the id of the course for which to retrieve the files.
+ * @param {number} courseId the id of the course of the saved version, -1 for none
  * @param {number} projectId the id of the project for which to retrieve the files.
- * @returns {string} the content of the changable user files
+ * @returns {Promise<string>} the content of the changable user files
  */
 const getAllChangeableUserFiles = async function (userId, courseId, projectId) {
-  const userCode = await db.UserProject.findAll({
+  const userProject = await db.UserProject.findOne({
     where: { courseId: courseId, projectId: projectId, userId: userId },
-    attributes: ['id', 'files', 'updatedAt', 'projectId', 'courseId', 'projectId', 'userId'],
+    attributes: ['files'],
   });
+  const files = userProject
+    ? JSON.parse(userProject.files)
+    : await db.File.findAll({
+        where: { ProjectId: projectId, isHidden: false },
+        attributes: ['content', 'isStatic', 'isFolder'],
+      });
 
-  // check if userCode is empty
-  if (!userCode) {
-    throw new Error('No user code found for the given project and user.');
-  }
-
-  let filteredUserCode;
-  let userCodeContent = '';
-  userCode.forEach((file) => {
-    let userFilesArray = JSON.parse(file.files);
-    filteredUserCode = userFilesArray.filter((file) => !file.isStatic);
-  });
-  filteredUserCode.forEach((code) => {
-    userCodeContent += code.content + '\n';
-  });
-  return userCodeContent;
+  return files
+    .filter((file) => !file.isStatic && !file.isFolder)
+    .map((file) => file.content + '\n')
+    .join('');
 };
 
 /**
