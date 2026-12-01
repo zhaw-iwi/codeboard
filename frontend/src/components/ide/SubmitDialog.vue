@@ -113,7 +113,7 @@ const submit = async () => {
     });
     passed.value = data.data.numTestsPassed;
     total.value = data.data.numTestsPassed + data.data.numTestsFailed;
-    run.output = data.msg;
+    run.output = `${data.msg}\n${passed.value} of ${total.value} tests passed.`;
     loading.value = false;
     if (score.value === 1) {
       ide.project.projectCompleted = true;

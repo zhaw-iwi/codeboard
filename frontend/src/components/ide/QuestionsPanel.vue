@@ -75,9 +75,13 @@ onMounted(async () => {
       Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder
       nutzen.
     </ChatMessage>
+    <ChatMessage v-else-if="isUser && !canAskLecturer" mood="neutral">
+      Hier kannst du Fragen an den AI-Assistenten stellen. Er hilft dir bei allgemeinen Fragen und beim Verständnis der
+      Aufgabe.
+    </ChatMessage>
     <ChatMessage v-else-if="isUser" mood="neutral">
-      Nutze die Chat-Funktion, falls dir die anderen Helper-Systeme nicht weiterhelfen. Du erhältst ein E-Mail, sobald
-      deine Frage beantwortet wurde.
+      Nutze die Chat-Funktion, falls dir die anderen Helper-Systeme nicht weiterhelfen. Falls du eine Frage an den
+      Dozierenden stellst, erhältst du eine E-Mail, sobald deine Frage beantwortet wurde.
     </ChatMessage>
 
     <!-- Newest question first, Roby answers while loading -->
