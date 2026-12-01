@@ -25,9 +25,7 @@ const config = require('../config/config.js');
 const templateSrv = require('../services/templateSrv.js');
 const compilationSrv = require('../services/compilationSrv.js');
 const mantraSrv = require('../services/mantraSrv.js');
-const testingSrv = require('../services/testingSrv.js');
 const ioTestingSrv = require('../services/ioTestingSrv.js');
-const toolSrv = require('../services/toolSrv.js');
 const logSrv = require('../services/logSrv.js');
 const helpRequestSrv = require('../services/helpRequestSrv');
 
@@ -650,41 +648,10 @@ const _runActionOnProject = function (req, res) {
           });
         break;
 
-      // funktioniert nicht!!
-      case 'unitTest':
-        testingSrv
-          .test(data, false)
-          .then(function (result) {
-            logSrv.addActionLog(req, start, data, '');
-            res.send(result);
-          })
-          .catch(function (err) {
-            logSrv.addActionLog(req, start, data, ' error testing ' + JSON.stringify(err));
-            res.status(500).send(err);
-          });
-        break;
-
       default:
         res.status(500).json({ output: 'Keine Testdaten vorhanden' });
         break;
     }
-  } else if (action === 'tool') {
-    toolSrv
-      .tool(data)
-      .then(function (result) {
-        logSrv.addActionLog(req, start, data, '');
-        res.send(result);
-      })
-      .catch(function (err) {
-        // the toolSrv will return an error object {statusCode:, msg: }
-        if (err && err.statusCode && err.msg) {
-          logSrv.addActionLog(req, start, data, ' error tool action ' + JSON.stringify(err));
-          res.status(err.statusCode).json({ msg: err.msg });
-        } else if (err && err.message && err.name) {
-          // in case a connection to the server can't even be established
-          res.status(500).json({ msg: err.message });
-        }
-      });
   } else {
     mantraSrv
       .executeCommand(data)

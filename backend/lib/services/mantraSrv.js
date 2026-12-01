@@ -10,7 +10,6 @@
  * @param options
  */
 const config = require('../config/config.js');
-const http = require('http');
 const url = require('url');
 const Promise = require('bluebird');
 const request = Promise.promisifyAll(require('request')); // use bluebird promises for requests

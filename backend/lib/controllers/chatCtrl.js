@@ -11,7 +11,6 @@
 const db = require('../models');
 const chatSrv = require('../services/chatSrv.js');
 const userSrv = require('../services/userSrv.js');
-const compilationSrv = require('../services/compilationSrv.js');
 
 /**
  * Answer of a project owner in the chat of a user: refers to the newest help request of the user
@@ -68,30 +67,7 @@ const getChatHistory = function (req, res) {
     });
 };
 
-/**
- * This methods is only used as long as we dont have a general chatLine rating system.
- * todo replace by a general chatLine rating system
- * @param req.params.chatLineId   ACHTUNG: enspricht im Moment nicht einer ChatLineId, sondern CompilationErrorId
- * @param req.body.rating
- * @param res
- */
-const rateErrorCompilationMessage = function (req, res) {
-  compilationSrv
-    .rateCompilationErrorMessage(req.params.chatLineId, req.body.rating)
-    .then(function (updated) {
-      if (updated) {
-        res.sendStatus(200);
-      } else {
-        res.sendStatus(404);
-      }
-    })
-    .catch(function (error) {
-      res.status(500).json(error);
-    });
-};
-
 module.exports = {
   addChatLine: addChatLine,
   getChatHistory: getChatHistory,
-  rateErrorCompilationMessage: rateErrorCompilationMessage,
 };

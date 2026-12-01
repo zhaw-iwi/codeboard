@@ -417,9 +417,6 @@ module.exports = function (app) {
   // answers of the project owners; the server writes all other chat lines
   app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwner, chatCtrl.addChatLine);
 
-  // app.put('/api/chat/chatLines/:chatLineId', mw.isAuth, chatCtrl.rateChatLine);
-  // app.put('/api/chat/chatLines/:chatLineId', mw.isAuth, chatCtrl.rateErrorCompilationMessage); // todo replace by general chatLine rating
-
   /** Routes to start and stop container */
   app.get('/api/startContainer/:mantraId/:containerId/start', mw.isAuth, projectCtrl.startContainer);
   app.get('/api/stopContainer/:mantraId/:containerId/stop', mw.isAuth, projectCtrl.stopContainer);

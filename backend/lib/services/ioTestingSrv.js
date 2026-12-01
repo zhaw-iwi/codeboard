@@ -1,12 +1,9 @@
 /**
  * This is our custom service for doing input-output tests.
- * todo rename to testingSrv.js and remove file with the same name
+ * todo rename to testingSrv.js
  * @author Janick Michot
  */
-const fs = require('fs');
-const path = require('path');
 const Promise = require('bluebird');
-const request = Promise.promisifyAll(require('request')); // use bluebird promises for requests
 const mantraSrv = require('../services/mantraSrv');
 const compilationSrv = require('./compilationSrv');
 const languageSrv = require('./languageSrv');
@@ -91,17 +88,6 @@ let stringWithLineBreaksToArray = function (string) {
 };
 
 /**
- * Converts an array to a string with linebreaks
- * If array is empty, this functions returns a string contains a single linebreak
- * @param array
- * @param lineBreak
- * @returns {string}
- */
-let arrayToStringWithLineBreaks = function (array, lineBreak = '\n') {
-  return Array.isArray(array) ? array.join(lineBreak) + lineBreak : lineBreak;
-};
-
-/**
  * todo separate functions erstellen für die Behandlung von Arrays:
  *  case 'arrayLineByLineStrict':    = jeder Wert aus dem Array muss 1 zu 1 stimmen
  *  case 'arrayLineByLineFlexible':  = jeder Wert aus dem Array muss flex stimmen
@@ -173,84 +159,6 @@ let ioTestSingle = function (data) {
     }
     return testData;
   });
-};
-
-/**
- *
- * @param data
- * @returns {Promise}
- */
-let compileTest = function (data) {
-  // get the test data
-  let testData = data.testData;
-
-  // the new Mantra needs to know that we don't want a WS stream
-  data.stream = false;
-
-  let filesInDefaultFormat = data.filesInDefaultFormat;
-  delete data.filesInDefaultFormat;
-
-  // set data.action to run in order to get compilation errors
-  data.action = 'compile';
-
-  return mantraSrv
-    .compile(data)
-    .then(function (compResult) {
-      testData.output = compResult.output;
-      testData.id = compResult.id;
-      testData.status = 'success';
-
-      if (compResult.compilationError) {
-        testData.status = 'fail';
-        testData.outputArray =
-          data.language === 'Java' ? compilationOutputSeparation(compResult.output) : [testData.output];
-        testData.numErrors = javaCompilationOutputGetNumErrors(compResult.output);
-
-        // store the compilation errors to the db
-        return compilationSrv
-          .onCompilationError(
-            data.projectId,
-            data.userId,
-            data.courseId,
-            filesInDefaultFormat,
-            compResult.output,
-            compilationOutputSeparation(compResult.output),
-          )
-          .then(function (compilationError) {
-            // add compilationErrorId in order to make message rating
-            if (compilationError) {
-              testData.compilationErrorId = compilationError.id;
-            }
-
-            // todo delete/replace the old regex testing
-            // do the compilation tests
-            if (testData.compTests.tests.length > 0) {
-              testData.compTests.tests.forEach(function (test) {
-                // check with regex on basis of a segment
-                for (let i = 0; i < testData.outputArray.length; i++) {
-                  if (checkOutputRegex(escapeFromLineBreaks(testData.outputArray[i]), test.error)) {
-                    testData.result.push(test);
-                    return testData;
-                  }
-                }
-              });
-            }
-          });
-      } else {
-        return testData;
-      }
-    })
-    .catch(function (error) {
-      console.log(error);
-    });
-};
-
-/**
- * NOTE: Für Unit-Tests wurde bislang Kali verwendet. Um Unit-Tests verwenden zu können, muss Kali
- * in Mantra implementiert werden.
- */
-let unitTest = function () {
-  // silence is gold
 };
 
 /**
@@ -430,8 +338,6 @@ let testProjectForSubmission = function (data) {
 
 module.exports = {
   ioTestSingle,
-  compileTest,
-  unitTest,
   getTests,
   testProjectForSubmission,
 };

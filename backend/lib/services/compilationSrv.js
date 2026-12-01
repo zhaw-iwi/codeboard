@@ -10,13 +10,9 @@
 
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-const { CompilationError, User, Project, Course } = require('../models');
+const { CompilationError } = require('../models');
 const projectSrv = require('./projectSrv');
 const mantraSrv = require('./mantraSrv');
-const bluebird = require('bluebird');
-const { postAsync, getAsync } = bluebird.promisifyAll(require('request'));
 const config = require('../config/config.js');
 
 /**
@@ -79,24 +75,6 @@ const onCompilationError = async function (aCompilationError, data) {
 };
 
 /**
- * Updates a compilationErrorRecord in order to set a rating
- * @param compilationErrorId
- * @param rating
- * @returns {*}
- */
-const rateCompilationErrorMessage = function (compilationErrorId, rating) {
-  if (!config.storeCompilationErrors) return false;
-  return CompilationError.update(
-    {
-      rating: rating,
-    },
-    {
-      where: { id: compilationErrorId },
-    },
-  );
-};
-
-/**
  * Compile project by calling the mantra srv.
  * This function should not change the compile result.
  * Additional functions are or can be implemented here.
@@ -118,5 +96,4 @@ const compile = function (data) {
 
 module.exports = {
   compile,
-  rateCompilationErrorMessage,
 };
