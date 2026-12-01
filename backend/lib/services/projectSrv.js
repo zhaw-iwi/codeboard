@@ -534,6 +534,30 @@ const getProjectConfig = async function (projectId) {
   }
 };
 
+const isConfigFile = (file) => file.path === 'Root' && file.filename === 'codeboard.json' && !file.isFolder;
+
+/**
+ * codeboard.json for users: the tests without their checks (they run with the checks of the project)
+ * and the tips only by name (the server sends them one by one)
+ * @param content the content of codeboard.json
+ * @returns {string}
+ */
+const filterConfigForUsers = function (content) {
+  let config;
+  try {
+    config = JSON.parse(content);
+  } catch {
+    return '{}';
+  }
+  if (config?.Testing?.ioTests) {
+    config.Testing.ioTests = [].concat(config.Testing.ioTests).map((test) => ({ ...test, tests: undefined }));
+  }
+  if (config?.Help?.tips) {
+    config.Help.tips = [].concat(config.Help.tips).map((tip) => ({ name: tip.name }));
+  }
+  return JSON.stringify(config, null, 2);
+};
+
 /**
  * Like the IDE: an action is hidden from users if the course option userDisabledActions or codeboard.json
  * userDisabledActions contains it, unless codeboard.json userEnabledActions does.
@@ -565,6 +589,8 @@ const isActionHidden = async function (projectId, config, courseId, action) {
 
 module.exports = {
   getProjectConfig,
+  isConfigFile,
+  filterConfigForUsers,
   isActionHidden,
   isValidProjectId,
   isPublicProject,

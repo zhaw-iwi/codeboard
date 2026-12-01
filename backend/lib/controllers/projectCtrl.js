@@ -197,6 +197,12 @@ const getLimitedProject = async function (req, res) {
       }
       delete project.dataValues.courseSet; // we delete the courseSet in a limited call
 
+      // users don't get the checks of the tests and the texts of the tips
+      const configFiles = [project.configFile, ...project.fileSet.filter(projectSrv.isConfigFile)].filter(Boolean);
+      for (const file of configFiles) {
+        file.setDataValue('content', projectSrv.filterConfigForUsers(file.content));
+      }
+
       // the sample solution only after a successful submission and if the action isn't hidden
       const sampleSolution = await getSampleSolutionFile(projectId, userId, project.dataValues.course?.id ?? null);
       if (sampleSolution) project.dataValues.sampleSolution = sampleSolution;
@@ -289,7 +295,9 @@ const getUserProject = async function (req, res) {
     });
 
     // remove the sampleSolution from the files array > to do: redundant check because of existing users sample solution is still stored in userprojects table
-    const userFiles = JSON.parse(userProject.files).filter((file) => file.filename !== 'sampleSolution.html');
+    // the IDE uses codeboard.json of the project, older versions stored the full one
+    const isProjectFile = (file) => file.filename === 'sampleSolution.html' || projectSrv.isConfigFile(file);
+    const userFiles = JSON.parse(userProject.files).filter((file) => !isProjectFile(file));
 
     // send back the user's version of the project
     res.status(200).json({
@@ -711,6 +719,20 @@ const runLimitedActionOnProject = async function (req, res) {
     } catch (err) {
       console.log(err);
       return res.status(500).json({ msg: 'Error while loading the project files.' });
+    }
+  }
+
+  // Users only know the test by its number, the checks come from the project
+  if (req.body.action === 'test') {
+    try {
+      const projectConfig = await projectSrv.getProjectConfig(req.params.projectId);
+      const ioTests = [].concat(projectConfig.Testing?.ioTests ?? []);
+      const projectTest = ioTests[req.body.testData?.index];
+      if (!projectTest) return res.status(400).json({ msg: 'The test does not exist.' });
+      req.body.testData = { ...projectTest, method: 'ioTest', id: req.body.testData.id };
+    } catch (err) {
+      console.log(err);
+      return res.status(500).json({ msg: 'Error while loading the tests.' });
     }
   }
 
