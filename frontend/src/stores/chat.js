@@ -22,12 +22,15 @@ export const useChatStore = defineStore('chat', () => {
 
   const lines = ref([]);
   const limitReached = ref(false);
+  const explanations = ref([]);
+  const isReviewLoading = ref(false);
 
   // Leaving the project drops pending answers
   let session = 0;
 
   const hints = computed(() => lines.value.filter((line) => ['hint', 'hintChatbot'].includes(line.type)));
   const questions = computed(() => lines.value.filter((line) => questionTypes.includes(line.type)));
+  const reviews = computed(() => lines.value.filter((line) => line.type === 'codeReview'));
 
   // The inspected user's chat, otherwise the own one
   const load = async () => {
@@ -76,6 +79,25 @@ export const useChatStore = defineStore('chat', () => {
     return data;
   };
 
+  // Roby's review of the last submission if it passed all tests; the dialog and the tab share the loading
+  const requestCodeReview = async () => {
+    isReviewLoading.value = true;
+    try {
+      const data = await postAi('codeReview');
+      if (!data) return null;
+      lines.value.push(parseLine(data.line));
+      ide.project.lastSubmissionHasReview = true;
+      return data.line;
+    } finally {
+      isReviewLoading.value = false;
+    }
+  };
+
+  const explain = async (selection) => {
+    const data = await postAi('codeExplanation', { selection });
+    if (data) explanations.value.unshift({ id: Date.now(), selection, text: data.answer });
+  };
+
   // The server stores the question and Roby's answer
   const askAi = async (question) => {
     const data = await postAi('help', { question });
@@ -105,18 +127,25 @@ export const useChatStore = defineStore('chat', () => {
     session++;
     lines.value = [];
     limitReached.value = false;
+    explanations.value = [];
+    isReviewLoading.value = false;
   };
 
   return {
     lines,
     limitReached,
+    explanations,
+    isReviewLoading,
     hints,
     questions,
+    reviews,
     load,
     loadRequestLimit,
     postAi,
     requestHint,
     requestAiHint,
+    requestCodeReview,
+    explain,
     askAi,
     askLecturer,
     answer,

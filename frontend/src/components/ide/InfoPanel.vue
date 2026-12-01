@@ -10,11 +10,15 @@ const emit = defineEmits(['open']);
 
 const texts = {
   test: 'Hier kannst du deine Lösung testen. Dabei wird das effektive Verhalten deines Programms überprüft.',
+  explanation:
+    'Hier findest du Erklärungen zu deinem geschriebenen Code. Markiere den Code im Editor, den du genauer erklärt haben willst.',
   compiler:
     "Hier findest du Erklärungen zu den Fehlern im Code. Wenn du den Code via 'Run-Button' ausführst, wird dieser Tab bei vorhandenen Fehlern automatisch aufgerufen.",
   tips: 'Hier kannst du Hinweise zur finalen Lösung anfragen.',
   questions:
     'Hier hilft dir ein AI-Assistent bei allgemeinen Fragen oder beim Verständnis. Falls du mit der Aufgabe gar nicht mehr weiterkommst, kannst du auch Fragen an Dozierende stellen.',
+  codeReview:
+    'Hier findest du deine Code-Reviews. Das Review startet automatisch, nachdem du eine Lösung abgegeben hast, die alle Tests besteht.',
   sampleSolution: 'Hier findest du die Musterlösung, sobald du die Aufgabe erfolgreich gelöst hast.',
 };
 

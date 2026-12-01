@@ -135,6 +135,11 @@ watch(
 );
 
 defineExpose({
+  selectedText: () => {
+    if (!view) return '';
+    const { from, to } = view.state.selection.main;
+    return view.state.sliceDoc(from, to);
+  },
   undo: () => {
     if (view) undo(view);
   },

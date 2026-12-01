@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import { Splitpanes, Pane } from 'splitpanes';
 import 'splitpanes/dist/splitpanes.css';
@@ -17,6 +17,8 @@ import InfoPanel from '@/components/ide/InfoPanel.vue';
 import CompilerPanel from '@/components/ide/CompilerPanel.vue';
 import TipsPanel from '@/components/ide/TipsPanel.vue';
 import QuestionsPanel from '@/components/ide/QuestionsPanel.vue';
+import ExplanationPanel from '@/components/ide/ExplanationPanel.vue';
+import CodeReviewPanel from '@/components/ide/CodeReviewPanel.vue';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import TeacherHtml from '@/components/ide/TeacherHtml.vue';
 import SubmitDialog from '@/components/ide/SubmitDialog.vue';
@@ -37,12 +39,12 @@ const loading = ref(true);
 const saving = ref(false);
 const showTree = ref(false);
 const isFullscreen = ref(false);
-const editor = ref(null);
 const settingsDialog = ref(false);
 const shareDialog = ref(false);
 const resetDialog = ref(false);
 const submitDialog = ref(false);
 const rightTab = ref(null);
+const editor = useTemplateRef('editor');
 
 const canFullscreen = document.fullscreenEnabled;
 const imageTypes = ['png', 'svg', 'jpg', 'gif'];
@@ -72,6 +74,10 @@ const runProgram = () => (needsCompilation.value ? run.compileAndRun() : run.com
 // Running, testing and submitting exclude each other
 const isBusy = computed(() => run.isRunning || test.isRunning);
 const hasTests = computed(() => test.tests.length > 0 && !ide.isActionHidden('test'));
+// Students get reviews once they solved the task
+const hasCodeReview = computed(
+  () => !ide.isActionHidden('codeReview') && (ide.project.projectCompleted || ide.project.userRole !== 'user'),
+);
 const hasTips = computed(
   () =>
     !ide.isActionHidden('tips') &&
@@ -86,6 +92,12 @@ const sidebarTabs = computed(() =>
     { slug: 'description', title: 'Aufgabe', icon: 'mdi-school-outline', visible: !!ide.description },
     { slug: 'info', title: 'Info', icon: 'mdi-information-outline', visible: !ide.isActionHidden('info') },
     { slug: 'test', title: 'Test', icon: 'mdi-check-all', visible: hasTests.value },
+    {
+      slug: 'explanation',
+      title: 'Erklärungen',
+      icon: 'mdi-text-box-search-outline',
+      visible: !ide.isActionHidden('explanation'),
+    },
     { slug: 'compiler', title: 'Compiler', icon: 'mdi-alert-circle-outline', visible: !ide.isActionHidden('compiler') },
     {
       slug: 'tips',
@@ -99,6 +111,7 @@ const sidebarTabs = computed(() =>
       icon: 'mdi-forum-outline',
       visible: !ide.isActionHidden('lecturer-qa') || !ide.isActionHidden('ai-qa'),
     },
+    { slug: 'codeReview', title: 'Code-Review', icon: 'mdi-eye-outline', visible: hasCodeReview.value },
     {
       slug: 'sampleSolution',
       title: 'Lösung',
@@ -489,6 +502,11 @@ watch(() => route.path, loadProject, { immediate: true });
             <CompilerPanel v-else-if="rightTab === 'compiler'" />
             <TipsPanel v-else-if="rightTab === 'tips'" />
             <QuestionsPanel v-else-if="rightTab === 'questions'" />
+            <ExplanationPanel
+              v-else-if="rightTab === 'explanation'"
+              :get-selection="() => editor?.selectedText() ?? ''"
+            />
+            <CodeReviewPanel v-else-if="rightTab === 'codeReview'" />
             <SidebarPanel v-else-if="rightTab === 'description'" title="Aufgabe">
               <TeacherHtml :html="ide.description" />
             </SidebarPanel>

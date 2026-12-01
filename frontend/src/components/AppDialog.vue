@@ -6,6 +6,7 @@ defineProps({
   image: { type: String, default: '' },
   color: { type: String, default: 'primary' },
   maxWidth: { type: [Number, String], default: 500 },
+  closeLabel: { type: String, default: '' },
 });
 const open = defineModel({ type: Boolean });
 </script>
@@ -23,6 +24,9 @@ const open = defineModel({ type: Boolean });
         </template>
         <v-card-title>{{ title }}</v-card-title>
         <v-card-subtitle v-if="subtitle" class="text-wrap">{{ subtitle }}</v-card-subtitle>
+        <template v-if="closeLabel" #append>
+          <v-btn icon="mdi-close" variant="text" :aria-label="closeLabel" @click="open = false" />
+        </template>
       </v-card-item>
 
       <slot />
