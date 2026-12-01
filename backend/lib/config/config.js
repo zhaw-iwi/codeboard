@@ -91,6 +91,12 @@ module.exports = {
     email: 'roby@zhaw.ch',
   },
 
+  // SMTP server for the mails
+  mail: {
+    host: process.env.MAIL_HOST || '127.0.0.1',
+    port: Number(process.env.MAIL_PORT) || 25,
+  },
+
   // admin user, created at startup
   admin: {
     email: process.env.ADMIN_EMAIL,

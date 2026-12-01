@@ -10,18 +10,16 @@
 'use strict';
 
 const nodemailer = require('nodemailer');
-const { promisify } = require('util');
 const config = require('../config/config.js');
 
 const sender = '"Codeboard" <noreply@codeboard.sml.zhaw.ch>';
 
+const isLocalServer = ['localhost', '127.0.0.1'].includes(config.mail.host);
 const transport = nodemailer.createTransport({
-  sendmail: true,
-  newline: 'unix',
-  path: '/usr/sbin/sendmail',
+  host: config.mail.host,
+  port: config.mail.port,
+  ignoreTLS: isLocalServer,
 });
-// nodemailer 1.x only has callbacks
-const sendMail = promisify(transport.sendMail.bind(transport));
 
 /**
  * Mail to a student when a teacher answered in the chat
@@ -31,7 +29,7 @@ const sendMail = promisify(transport.sendMail.bind(transport));
  * @returns {Promise<Object>} the info of nodemailer
  */
 const sendTeacherAddedAnswerMail = async (email, name, projectName) =>
-  sendMail({
+  transport.sendMail({
     from: sender,
     to: email,
     subject: 'Frage zur Aufgabe ' + projectName,
@@ -56,7 +54,7 @@ const sendTeacherAddedAnswerMail = async (email, name, projectName) =>
  * @returns {Promise<Object>} the info of nodemailer
  */
 const sendStudentRequestsHelpMail = async (name, projectName, courseName, chatLineReference) =>
-  sendMail({
+  transport.sendMail({
     from: sender,
     to: '"ZHAW SML Java Kurs" <javakurs.iwi@zhaw.ch>',
     subject: `Neue Hilfe-Anfrage${courseName ? ' (' + courseName + ')' : ''}`,
