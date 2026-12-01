@@ -9,6 +9,7 @@ import { useTestStore } from '@/stores/test';
 import { useChatStore } from '@/stores/chat';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
+import { formatJava } from '@/config/formatCode';
 import CodeEditor from '@/components/ide/CodeEditor.vue';
 import FileTree from '@/components/ide/FileTree.vue';
 import OutputPanel from '@/components/ide/OutputPanel.vue';
@@ -156,6 +157,29 @@ const activeImage = computed(() => {
     return null;
   }
 });
+
+const canFormat = computed(
+  () =>
+    !ide.isActionHidden('beautify') &&
+    !!ide.activeFile?.filename.endsWith('.java') &&
+    !activeImage.value &&
+    !readOnly.value,
+);
+const formatting = ref(false);
+
+const formatFile = async () => {
+  const file = ide.activeFile;
+  formatting.value = true;
+  try {
+    const formatted = await formatJava(file.content);
+    const isSameFile = ide.activeFile === file;
+    if (isSameFile && formatted !== file.content) editor.value?.setContent(formatted);
+  } catch {
+    trigger('error', 'Der Code konnte nicht formatiert werden. Prüfe ihn auf Syntaxfehler.');
+  } finally {
+    formatting.value = false;
+  }
+};
 
 const homeLink = computed(() => {
   if (ide.ltiData.ltiReturnUrl) return ide.ltiData.ltiReturnUrl;
@@ -348,6 +372,16 @@ watch(() => route.path, loadProject, { immediate: true });
             @click="editor?.redo()"
           />
         </template>
+        <v-btn
+          v-if="canFormat"
+          icon="mdi-auto-fix"
+          size="small"
+          variant="text"
+          :loading="formatting"
+          aria-label="Format code"
+          v-tooltip="'Format code'"
+          @click="formatFile"
+        />
 
         <!-- Run -->
         <template v-if="!ide.isActionHidden('compile')">

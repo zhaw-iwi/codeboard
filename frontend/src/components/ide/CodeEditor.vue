@@ -4,6 +4,7 @@ import { EditorView, basicSetup } from 'codemirror';
 import { EditorState, Compartment } from '@codemirror/state';
 import { highlightWhitespace, keymap } from '@codemirror/view';
 import { undo, redo, indentWithTab } from '@codemirror/commands';
+import { indentUnit } from '@codemirror/language';
 import { acceptCompletion } from '@codemirror/autocomplete';
 import { setDiagnostics, lintGutter } from '@codemirror/lint';
 import { useIdeStore } from '@/stores/ide';
@@ -62,6 +63,8 @@ const createState = (file) => {
     extensions: [
       settingsConfig.of(settingsExtension()),
       basicSetup,
+      indentUnit.of('    '),
+      EditorState.tabSize.of(4),
       tabKeys,
       errorGutter,
       clearEditedErrors,
@@ -135,6 +138,11 @@ watch(
 );
 
 defineExpose({
+  setContent: (text) => {
+    if (!view) return;
+    const head = Math.min(view.state.selection.main.head, text.length);
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: head } });
+  },
   selectedText: () => {
     if (!view) return '';
     const { from, to } = view.state.selection.main;
