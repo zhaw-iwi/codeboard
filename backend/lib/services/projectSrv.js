@@ -522,7 +522,54 @@ const recalculateUniqueIds = function (_fileArray) {
 };
 
 // export the service functions
+/**
+ * Returns the parsed Root/codeboard.json of a project, {} if it's missing or invalid.
+ * @param projectId
+ */
+const getProjectConfig = async function (projectId) {
+  const configFile = await db.File.findOne({
+    where: { ProjectId: projectId, path: 'Root', filename: 'codeboard.json', isFolder: false },
+    attributes: ['content'],
+  });
+  try {
+    return JSON.parse(configFile?.content) ?? {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Like the IDE: an action is hidden from users if the course option userDisabledActions or codeboard.json
+ * userDisabledActions contains it, unless codeboard.json userEnabledActions does.
+ * Without a course, the options of all courses of the project apply, so leaving out the course can't skip them.
+ * @param projectId
+ * @param config the parsed codeboard.json (getProjectConfig)
+ * @param courseId the course of the request (checked by the caller) or null
+ * @param action
+ */
+const isActionHidden = async function (projectId, config, courseId, action) {
+  let courseIds = [courseId];
+  if (courseId === null) {
+    const project = await db.Project.findByPk(projectId, {
+      attributes: ['id'],
+      include: [{ model: db.Course, as: 'courseSet', attributes: ['id'], through: { attributes: [] } }],
+    });
+    courseIds = project?.courseSet.map((course) => course.id) ?? [];
+  }
+
+  const courseOptions = courseIds.length
+    ? await db.CourseOption.findAll({ where: { courseId: courseIds, option: 'userDisabledActions' } })
+    : [];
+  const disabled = [
+    ...courseOptions.flatMap((courseOption) => courseOption.value?.split('|') ?? []),
+    ...[].concat(config.userDisabledActions ?? []),
+  ];
+  return disabled.includes(action) && ![].concat(config.userEnabledActions ?? []).includes(action);
+};
+
 module.exports = {
+  getProjectConfig,
+  isActionHidden,
   isValidProjectId,
   isPublicProject,
   getProjectOwners,

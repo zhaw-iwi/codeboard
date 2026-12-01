@@ -20,7 +20,6 @@ const aiSrv = require('./aiSrv');
 const bluebird = require('bluebird');
 const { postAsync, getAsync } = bluebird.promisifyAll(require('request'));
 const config = require('../config/config.js');
-const errAndExcHelpSrv = require('../modules/errAndExcHelp/services/errAndExcHelpGenerationSrv');
 
 /**
  * Saves the input together with the corresponding output to the database.
@@ -33,180 +32,87 @@ const errAndExcHelpSrv = require('../modules/errAndExcHelp/services/errAndExcHel
  * @param filesInDefaultFormat
  * @param output
  */
-const createCompilationError = function (projectId, userId, courseId, filesInDefaultFormat, output) {
-  // when old js is cached it may be that the file set is empty
-  if (typeof filesInDefaultFormat === 'undefined') {
-    const error = new Error('No files in default format!');
-    Promise.reject(error);
-  }
-
+const createCompilationError = async function (projectId, userId, courseId, filesInDefaultFormat = [], output) {
   // get all non-hidden files (static is ok)
   const userFilesDump = filesInDefaultFormat
     .filter((file) => !file.isFolder && !file.isHidden)
-    .map((file) => {
-      return { filename: file.path + '/' + file.filename, content: file.content };
-    });
+    .map((file) => ({ filename: file.path + '/' + file.filename, content: file.content }));
 
-  // first we load all the hidden files that belongs to this project
-  return projectSrv
-    .getAllHiddenFilesOfProject(projectId, false)
-    .then(function (hiddenFileSet) {
-      // create the user version record
-      return CompilationError.create({
-        output: JSON.stringify(output),
-        userFilesDump: JSON.stringify(userFilesDump),
-        hiddenFilesDump: JSON.stringify(hiddenFileSet),
-        projectId: projectId,
-        userId: userId,
-        courseId: courseId,
-        responseMessage: '',
-      });
-    })
-    .then(function (userVersion) {
-      return userVersion;
-    })
-    .catch(function (err) {
-      console.log('Error while storing user version:' + err);
-    });
+  // the hidden files always come from the project
+  const hiddenFileSet = await projectSrv.getAllHiddenFilesOfProject(projectId, false);
+  return CompilationError.create({
+    output: JSON.stringify(output),
+    userFilesDump: JSON.stringify(userFilesDump),
+    hiddenFilesDump: JSON.stringify(hiddenFileSet),
+    projectId: projectId,
+    userId: userId,
+    courseId: courseId,
+    responseMessage: '',
+  });
+};
+
+/**
+ * Explains the compilation error using GPT
+ * @param aCompilationError
+ * @param data
+ */
+const compilerErrorAI = async function (aCompilationError, data) {
+  const courseId = data.courseId ? data.courseId : -1;
+  const user = await userSrv.getUserById(data.userId);
+  const userCodeContent = await projectSrv.getAllChangeableUserFiles(data.userId, courseId, data.projectId);
+  const dataAI = {
+    userCodeContent: userCodeContent,
+    error: aCompilationError.output,
+    user: user,
+    courseId: courseId,
+    projectId: data.projectId,
+  };
+  return aiSrv.askForCompilerExplanation(dataAI, 'compErrExpTest');
 };
 
 /**
  * This method defines what happens when a compilation error occurs (test-button => action: "compile").
  * At the moment this method is only used for compilations without websocket. So. data.stream = false todo
+ * The error is stored (storeCompilationErrors) and explained by the AI if asked for;
+ * without the explanation the student still has the compiler output.
  *
  * @param aCompilationError
  * @param data
  */
 const onCompilationError = async function (aCompilationError, data) {
-  if (!aCompilationError.compilationError) return Promise.resolve(aCompilationError);
+  if (!aCompilationError.compilationError) return aCompilationError;
 
-  const storeCompilation = config.storeCompilationErrors;
-
-  const output =
-    typeof aCompilationError.compilationOutputArray !== 'undefined'
-      ? aCompilationError.compilationOutputArray
-      : aCompilationError.output;
-
-  // construct the payload
-  let payload = {
-    _data: data,
-    _storeCompilation: storeCompilation,
-    _output: output,
-    _aCompilationError: aCompilationError,
-  };
-
-  if (!data.useAIHelp) {
-    // if useAIHelp is disabled use default compilation error explanation procedure
-    return fallBackExpGeneration(payload);
-  } else {
-    // if ai help is enabled use gpt to generate response
+  if (config.storeCompilationErrors) {
     try {
-      const userLimit = await aiSrv.checkUserReqLimit(data.userId);
-      // if the user has reached his request limit for this week fallback to the default behavior
-      if (userLimit && userLimit.limitExceeded) {
-        return fallBackExpGeneration(payload);
-      }
-
-      const aiData = await compilerErrorAI(payload);
-      // data.compErrorHelpmessage could be undefined --> due to an error --> fallback
-      if (aiData.compErrorHelpMessage) {
-        return aiData;
-      } else {
-        return fallBackExpGeneration(payload);
-      }
+      const compilationError = await createCompilationError(
+        data.projectId,
+        data.userId,
+        data.courseId,
+        data.filesInDefaultFormat,
+        aCompilationError.output,
+      );
+      aCompilationError.compilationErrorId = compilationError.id;
     } catch (err) {
-      console.log(err);
-      return fallBackExpGeneration(payload);
+      console.log('Error while storing the compilation error: ' + err);
     }
   }
-};
 
-/**
- * Explains the compilation error using errAndExcHelpSrv
- * @param data
- */
-const compilerErrorDefault = function (data) {
-  // resolve the promise and return the compilation error. If `storeCompilation` store the compilation error.
-  return errAndExcHelpSrv
-    .getHelpForCompilationErrors(data._output, data._data.language, data._data.userId, data._data.courseId)
-    .then(function (msg) {
-      data._aCompilationError.compErrorHelpMessage = msg;
-      if (data._storeCompilation) {
-        return createCompilationError(
-          data._data.projectId,
-          data._data.userId,
-          data._data.courseId,
-          data._data.filesInDefaultFormat,
-          data._aCompilationError.output,
-        ).then((compilationError) => {
-          data._aCompilationError.compilationErrorId = compilationError.id;
-          return data._aCompilationError;
-        });
-      } else {
-        return data._aCompilationError;
-      }
-    })
-    .catch(function (err) {
-      console.log(err);
-      return data._aCompilationError;
-    });
-};
-
-/**
- * Triggers the compilerErrorDefault function (used when AI disabled / AI request throws an error)
- * @param payload
- */
-const fallBackExpGeneration = function (payload) {
-  return compilerErrorDefault(payload)
-    .then((data) => {
-      if (data) {
-        return data;
-      } else {
-        console.log('Data is undefined!');
-      }
-    })
-    .catch((err) => {
-      console.log('Error fetching compiler error explanation using default procedure: ' + err);
-    });
-};
-
-/**
- * Explains the compilation error which occurs during testing using GPT
- * @param data
- */
-const compilerErrorAI = async function (data) {
-  const errorMsg = data._aCompilationError.output;
-  const userId = data._data.userId;
-  const courseId = data._data.courseId ? data._data.courseId : -1;
-  const projectId = data._data.projectId;
+  if (!data.useAIHelp) return aCompilationError;
 
   try {
-    const user = await userSrv.getUserById(userId);
-
-    const userCodeContent = await projectSrv.getAllChangeableUserFiles(userId, courseId, projectId);
-    const dataAI = {
-      userCodeContent: userCodeContent,
-      error: errorMsg,
-      user: user,
-      courseId: courseId,
-      projectId: projectId,
-    };
-
-    const explanation = await aiSrv.askForCompilerExplanation(dataAI, 'compErrExpTest');
-
-    // adjust the data that response from GPT can be displayed in the chatbox (frontend)
-    data._aCompilationError.compErrorHelpMessage = explanation;
-
-    return data._aCompilationError;
+    // no explanation once the user has reached the request limit of this week
+    const userLimit = await aiSrv.checkUserReqLimit(data.userId);
+    if (!userLimit?.limitExceeded) {
+      aCompilationError.compErrorHelpMessage = await compilerErrorAI(aCompilationError, data);
+    }
   } catch (err) {
     console.log(err);
-    return fallBackExpGeneration(data);
   }
+  return aCompilationError;
 };
 
 /**
  * Updates a compilationErrorRecord in order to set a rating
- * todo in errAndExcHelpSrv verschieben
  * @param compilationErrorId
  * @param rating
  * @returns {*}

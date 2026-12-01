@@ -67,6 +67,30 @@ const getHintChatLinesForProject = async function (userId, projectId) {
 };
 
 /**
+ * Returns the indexes of the tips of codeboard.json (Help.tips) the user has got:
+ * by tipIndex, older chat lines by the tip name
+ *
+ * @param userId
+ * @param projectId
+ * @param tips Help.tips of codeboard.json
+ * @returns {Promise<number[]>}
+ */
+const getSentTipIndexes = async function (userId, projectId, tips) {
+  const hints = await ChatLine.findAll({
+    where: { userId, ProjectId: projectId, type: 'hint' },
+    attributes: ['message'],
+  });
+  return hints.map((hint) => {
+    try {
+      const { tipIndex, cardHeader } = JSON.parse(hint.message) ?? {};
+      return Number.isInteger(tipIndex) ? tipIndex : tips.findIndex((tip) => tip.name === cardHeader);
+    } catch {
+      return -1;
+    }
+  });
+};
+
+/**
  * Returns all chatlines for user and project
  *
  * @param username
@@ -137,7 +161,7 @@ const addChatLine = function (user, projectId, options = {}) {
             .sendTeacherAddedAnswerMail(
               chatLine.user.emailPublic ? chatLine.user.emailPublic : chatLine.user.email,
               chatLine.user.name ? chatLine.user.name : chatLine.user.username,
-              chatLine.project.projectname
+              chatLine.project.projectname,
             )
             .then(() => aChatLine)
             .catch((err) => {
@@ -154,7 +178,7 @@ const addChatLine = function (user, projectId, options = {}) {
               chatLine.user.name ? chatLine.user.name : chatLine.user.username,
               chatLine.project.projectname,
               chatLine.subject.course ? chatLine.subject.course.coursename : false,
-              JSON.parse(chatLine.message).cardReference
+              JSON.parse(chatLine.message).cardReference,
             )
             .then(() => aChatLine)
             .catch((err) => {
@@ -225,6 +249,7 @@ const deleteChatLines = async function (chatIds, projectId, userId) {
 module.exports = {
   getChatLine,
   getHintChatLinesForProject,
+  getSentTipIndexes,
   getChatLines,
   addChatLine,
   updateChatLine,

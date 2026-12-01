@@ -123,7 +123,7 @@ module.exports = function (app) {
   app.get('/api/projects/:projectId', mw.isPublicProject, projectCtrl.getLimitedProject);
 
   // to do > the best way?
-  app.get('/api/projects/:projectId/sampleSolution', mw.isAuth, projectCtrl.getSampleSolution);
+  app.get('/api/projects/:projectId/sampleSolution', mw.isValidProjectId, mw.isAuth, projectCtrl.getSampleSolution);
 
   // update a project (for project owners) or save a version (for project users) > only works when accessing a project in a course
   app.put('/api/projects/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwnerElseNextRoute, projectCtrl.putProject); // current user is owner, so we modify the actual project
@@ -309,11 +309,24 @@ module.exports = function (app) {
     '/api/projects/:projectId/helpRequests',
     mw.isValidProjectId,
     mw.isAuth,
-    mw.isLtiUserElseNextRoute,
-    projectCtrl.createHelpRequest,
+    mw.isOwnerElseNextRoute,
+    projectCtrl.createOwnerHelpRequest,
   );
+  app.post('/api/projects/:projectId/helpRequests', mw.isUserElseNextRoute, projectCtrl.createHelpRequest);
+  app.post('/api/projects/:projectId/helpRequests', mw.isLtiUserElseNextRoute, projectCtrl.createHelpRequest);
   app.post('/api/projects/:projectId/helpRequests', mw.isPublicProject, projectCtrl.createHelpRequest);
-  // route to create request if users access via user of a private project?
+
+  /** Route for the tips of codeboard.json, written to the chat by the server */
+  app.post(
+    '/api/projects/:projectId/hints',
+    mw.isValidProjectId,
+    mw.isAuth,
+    mw.isOwnerElseNextRoute,
+    projectCtrl.requestOwnerHint,
+  );
+  app.post('/api/projects/:projectId/hints', mw.isUserElseNextRoute, projectCtrl.requestHint);
+  app.post('/api/projects/:projectId/hints', mw.isLtiUserElseNextRoute, projectCtrl.requestHint);
+  app.post('/api/projects/:projectId/hints', mw.isPublicProject, projectCtrl.requestHint);
 
   app.put(
     '/api/projects/:projectId/helpRequests',
@@ -417,12 +430,6 @@ module.exports = function (app) {
   /** Routes to start and stop container */
   app.get('/api/startContainer/:mantraId/:containerId/start', mw.isAuth, projectCtrl.startContainer);
   app.get('/api/stopContainer/:mantraId/:containerId/stop', mw.isAuth, projectCtrl.stopContainer);
-
-  /** Routes used for help **/
-  app.post('/api/:projectId/help/compilation', mw.isAuth, projectCtrl.getHelpForCompilation);
-
-  /** Submodules **/
-  app.use('/api/help', mw.isAuth, require('./modules/errAndExcHelp/errAndExcHelpRoutes.js'));
 
   /** Routes related to AI integration (hints/compiler-messages) **/
   app.get('/api/users/:username/requestLimit', mw.isAuth, mw.isSelf, aiCtrl.getRemainingRequests);

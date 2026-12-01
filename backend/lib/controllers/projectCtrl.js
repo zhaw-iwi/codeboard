@@ -19,6 +19,8 @@ const projectSrv = require('../services/projectSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
 const ltiSrv = require('../services/ltiSrv.js');
 const courseSrv = require('../services/courseSrv.js');
+const chatSrv = require('../services/chatSrv.js');
+const config = require('../config/config.js');
 const templateSrv = require('../services/templateSrv.js');
 const compilationSrv = require('../services/compilationSrv.js');
 const mantraSrv = require('../services/mantraSrv.js');
@@ -27,7 +29,6 @@ const ioTestingSrv = require('../services/ioTestingSrv.js');
 const toolSrv = require('../services/toolSrv.js');
 const logSrv = require('../services/logSrv.js');
 const helpRequestSrv = require('../services/helpRequestSrv');
-const errAndExcHelpSrv = require('../modules/errAndExcHelp/services/errAndExcHelpGenerationSrv');
 
 /**
  * Function that only returns the information the current user is an authorized owner
@@ -162,9 +163,6 @@ const getLimitedProject = async function (req, res) {
       userId = -1;
     }
 
-    // check if requested user already has a successful submission
-    const hasSubmission = await projectSrv.checkSubmission(projectId, userId, courseId);
-
     const projectQuery = {
       attributes: ['id', 'projectname', 'language', 'description', 'lastUId', 'isSubmissionAllowed'],
       include: [
@@ -180,16 +178,6 @@ const getLimitedProject = async function (req, res) {
         { model: db.File, as: 'projectDescription', where: { filename: 'projectDescription.html' }, required: false },
       ],
     };
-
-    // check if the requested user already has a successfull submission to add the sample solution to the response
-    if (hasSubmission) {
-      projectQuery.include.push({
-        model: db.File,
-        as: 'sampleSolution',
-        where: { filename: 'sampleSolution.html' },
-        required: false,
-      });
-    }
 
     const project = await db.Project.findByPk(projectId, projectQuery);
 
@@ -208,6 +196,10 @@ const getLimitedProject = async function (req, res) {
       }
       delete project.dataValues.courseSet; // we delete the courseSet in a limited call
 
+      // the sample solution only after a successful submission and if the action isn't hidden
+      const sampleSolution = await getSampleSolutionFile(projectId, userId, project.dataValues.course?.id ?? null);
+      if (sampleSolution) project.dataValues.sampleSolution = sampleSolution;
+
       res.status(200).json(project);
     }
   } catch (err) {
@@ -217,39 +209,36 @@ const getLimitedProject = async function (req, res) {
 };
 
 /**
+ * Returns the sample solution file of a project for a user: only after a successful submission
+ * and only if the action sampleSolution isn't hidden; null otherwise.
+ */
+const getSampleSolutionFile = async function (projectId, userId, courseId) {
+  const submission = await projectSrv.checkSubmission(projectId, userId, courseId ?? -1);
+  if (!submission) return null;
+
+  const projectConfig = await projectSrv.getProjectConfig(projectId);
+  const sampleSolutionHidden = await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'sampleSolution');
+  if (sampleSolutionHidden) return null;
+
+  return db.File.findOne({ where: { ProjectId: projectId, filename: 'sampleSolution.html' } });
+};
+
+/**
  * Returns only the sample solution after a successful submission.
  */
 const getSampleSolution = async function (req, res) {
+  const projectId = req.params.projectId;
+  const courseId = req.query.courseId ? Number(req.query.courseId) : null;
+
   try {
-    // extract the id from the route
-    var projectId = req.params.projectId;
-
-    // extract the course id from the url parameters
-    var courseId = req.query.courseId ? parseInt(req.query.courseId) : -1;
-
-    var userId = req.user.id;
-
-    // check if requested user already has a successful submission
-    const hasSubmission = await projectSrv.checkSubmission(projectId, userId, courseId);
-    // check if the requested user already has a successfull submission to add the sample solution to the response
-
-    if (hasSubmission) {
-      const result = await db.Project.findByPk(projectId, {
-        attributes: ['id', 'projectname'],
-        include: [
-          { model: db.File, as: 'sampleSolution', where: { filename: 'sampleSolution.html' }, required: false },
-        ],
-      });
-
-      // check if sample solution is available because not every project has a sample solution
-      if (result.sampleSolution) {
-        res.status(200).json(result.sampleSolution.dataValues.content);
-      } else {
-        res.status(404).send('No sample solution found!');
-      }
-    } else {
-      res.status(404).send('No valid submission found.');
+    if (!(await isCourseOfProject(courseId, projectId))) {
+      return res.status(400).json({ msg: 'The project is not part of the course.' });
     }
+
+    const sampleSolution = await getSampleSolutionFile(projectId, req.user.id, courseId);
+    if (!sampleSolution) return res.status(404).json({ msg: 'No sample solution found.' });
+
+    res.status(200).json(sampleSolution.content);
   } catch (err) {
     console.log('Error while fetching sample solution: ' + err.message);
     return res.status(500).json({ message: 'Error while fetching sample solution.' });
@@ -1151,7 +1140,7 @@ const getSubmission = function (req, res) {
  * @param req
  * @param res
  */
-const createHelpRequest = async function (req, res) {
+const helpRequest = async function (req, res, isOwner) {
   const projectId = req.params.projectId;
   const data = req.body;
   const courseId = data.courseId ?? null;
@@ -1164,7 +1153,6 @@ const createHelpRequest = async function (req, res) {
     // we store the hidden files as part of a helpRequest
     // this guarantees that a teacher can check a submission exactly as it was when a student submitted
     // owners already have the hidden files in their own files
-    const isOwner = await projectSrv.isProjectOwner(projectId, req.user.username);
     const hiddenFileSet = isOwner ? [] : await projectSrv.getAllHiddenFilesOfProject(projectId, false);
 
     const helpRequest = await db.HelpRequest.create({
@@ -1182,6 +1170,57 @@ const createHelpRequest = async function (req, res) {
     res.status(500).json({ msg: 'Error while create a help request.' });
   }
 };
+
+const createHelpRequest = (req, res) => helpRequest(req, res, false);
+const createOwnerHelpRequest = (req, res) => helpRequest(req, res, true);
+
+/**
+ * Sends the next tip of codeboard.json (Help.tips) that the user hasn't got yet, as a chat line from Roby.
+ * Assumes: the user has access to the project (route)
+ */
+const hint = async function (req, res, isOwner) {
+  const projectId = req.params.projectId;
+  const courseId = req.body.courseId ?? null;
+
+  try {
+    if (!(await isCourseOfProject(courseId, projectId))) {
+      return res.status(400).json({ msg: 'The project is not part of the course.' });
+    }
+
+    const projectConfig = await projectSrv.getProjectConfig(projectId);
+    if (!isOwner && (await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'tips'))) {
+      return res.status(403).json({ msg: 'Tips are disabled for this project.' });
+    }
+
+    const tips = [].concat(projectConfig.Help?.tips ?? []);
+    const sent = await chatSrv.getSentTipIndexes(req.user.id, projectId, tips);
+    const tipIndex = tips.findIndex((tip, index) => !sent.includes(index));
+    if (tipIndex === -1) return res.status(409).json({ msg: 'All tips have been sent.' });
+
+    const tip = tips[tipIndex];
+    const chatLine = await chatSrv.addChatLine(req.user.username, projectId, {
+      author: config.avatarSettings.name,
+      messageType: 'hint',
+      message: JSON.stringify({
+        cardHeader: tip.name,
+        cardBody: tip.note,
+        cardType: 'tip',
+        cardReference: null,
+        tipSent: true,
+        tipIndex: tipIndex,
+      }),
+    });
+    if (!chatLine) throw new Error('The tip could not be stored.');
+
+    res.status(200).json(chatLine);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ msg: 'Error while sending a tip.' });
+  }
+};
+
+const requestHint = (req, res) => hint(req, res, false);
+const requestOwnerHint = (req, res) => hint(req, res, true);
 
 /**
  * Updates the status of a help request of the project
@@ -1400,27 +1439,6 @@ const getUserProjectForProject = function (req, res) {
     });
 };
 
-/**
- * This method takes a compilation result together with the meta data used for compilation in order
- * to generate a help message for an exception or error.
- *
- * @param req
- * @param res
- */
-const getHelpForCompilation = function (req, res) {
-  const projectId = req.params.projectId;
-  const data = req.body;
-
-  errAndExcHelpSrv
-    .getHelpForCompilationErrors(data.compilation.output, data.language, req.user.id, data.courseId)
-    .then(function (response) {
-      res.status(200).send(response);
-    })
-    .catch(function (err) {
-      res.status(500).json({ msg: 'Get help for compilation error failed', err: err });
-    });
-};
-
 module.exports = {
   isAuthorizedOwner,
   getProjectSettings,
@@ -1449,5 +1467,7 @@ module.exports = {
   getHelpRequest,
   getAllUserProjectsForProject,
   getUserProjectForProject,
-  getHelpForCompilation,
+  createOwnerHelpRequest,
+  requestHint,
+  requestOwnerHint,
 };
