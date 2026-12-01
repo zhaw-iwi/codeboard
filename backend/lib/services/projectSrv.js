@@ -284,7 +284,7 @@ const getAllStaticFilesOfProject = async function (projectId) {
  * Returns the content of all files the user can change: from the saved version,
  * without one from the project (not the hidden files)
  * @param {string} userId the id of the current logged in user
- * @param {number} courseId the id of the course of the saved version, -1 for none
+ * @param {number|null} courseId the id of the course of the saved version, null for none
  * @param {number} projectId the id of the project for which to retrieve the files.
  * @returns {Promise<string>} the content of the changable user files
  */
@@ -447,7 +447,7 @@ const getShortProjectDescription = function (fullProjectDescription, shortLength
  */
 const checkSubmission = async function (prjId, usrId, crsId) {
   const hasSubmission = await db.Submission.findOne({
-    where: { projectId: prjId, userId: usrId, testResult: 1, courseId: crsId < 0 ? null : crsId },
+    where: { projectId: prjId, userId: usrId, testResult: 1, courseId: crsId },
   });
 
   return hasSubmission;

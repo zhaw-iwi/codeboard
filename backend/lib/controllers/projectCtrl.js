@@ -153,7 +153,7 @@ const getLimitedProject = async function (req, res) {
     var projectId = req.params.projectId;
 
     // extract the course id from the url parameters
-    var courseId = req.query.courseId ? parseInt(req.query.courseId) : -1;
+    var courseId = req.query.courseId ? parseInt(req.query.courseId) : null;
 
     // userId is used to check wheter sample solution can be sent to client
     var userId;
@@ -214,7 +214,7 @@ const getLimitedProject = async function (req, res) {
  * and only if the action sampleSolution isn't hidden; null otherwise.
  */
 const getSampleSolutionFile = async function (projectId, userId, courseId) {
-  const submission = await projectSrv.checkSubmission(projectId, userId, courseId ?? -1);
+  const submission = await projectSrv.checkSubmission(projectId, userId, courseId);
   if (!submission) return null;
 
   const projectConfig = await projectSrv.getProjectConfig(projectId);
@@ -261,8 +261,8 @@ const getUserProject = async function (req, res) {
   const projectId = req.params.projectId;
   const userId = req.user.id;
 
-  // extract course id or get default value.
-  const courseId = req.query.courseId || -1;
+  // no course: null
+  const courseId = req.query.courseId || null;
 
   try {
     const userProject = await db.UserProject.findOne({
@@ -284,7 +284,7 @@ const getUserProject = async function (req, res) {
 
     // check for successful submission
     const submission = await db.Submission.findOne({
-      where: { projectId: projectId, userId: userId, testResult: 1, courseId: courseId < 0 ? null : courseId },
+      where: { projectId: projectId, userId: userId, testResult: 1, courseId: courseId },
       order: [['createdAt', 'DESC']],
     });
 
@@ -507,9 +507,9 @@ const putProjectForUser = async function (req, res) {
     const files = JSON.stringify(req.body.files);
 
     // if the user already has a saved version of the project we need to update it
-    // otherwise we need to create a new saved version for the user (-1: without a course)
+    // otherwise we need to create a new saved version for the user
     const [userProject, created] = await db.UserProject.findOrCreate({
-      where: { projectId: projectId, userId: userId, courseId: courseId ?? -1 },
+      where: { projectId: projectId, userId: userId, courseId: courseId },
       defaults: { lastUId, files },
     });
     if (created) return res.status(201).json({ msg });

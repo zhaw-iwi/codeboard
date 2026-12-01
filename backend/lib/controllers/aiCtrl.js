@@ -61,8 +61,7 @@ const useRequest = async function (ctx, res) {
 
 const remainingRequests = async (userId) => (await aiSrv.getRemainingRequests(userId)).remainingReq;
 
-// Saved versions and the usage stats use -1 for no course
-const userCode = (ctx) => projectSrv.getAllChangeableUserFiles(ctx.userId, ctx.courseId ?? -1, ctx.projectId);
+const userCode = (ctx) => projectSrv.getAllChangeableUserFiles(ctx.userId, ctx.courseId, ctx.projectId);
 
 const addRobyLine = async function (ctx, messageType, message) {
   const chatLine = await chatSrv.addChatLine(ctx.username, ctx.projectId, {
@@ -92,7 +91,7 @@ const getHelp = async function (req, res) {
       userCodeContent: await userCode(ctx),
       projectFiles: await projectSrv.getProjectFiles(ctx.projectId),
       userId: ctx.userId,
-      courseId: ctx.courseId ?? -1,
+      courseId: ctx.courseId,
       projectId: ctx.projectId,
     });
 
@@ -141,7 +140,7 @@ const getRelevantHint = async function (req, res) {
       projectFiles: await projectSrv.getProjectFiles(ctx.projectId),
       hintHistory: await chatSrv.getHintChatLinesForProject(ctx.userId, ctx.projectId),
       userId: ctx.userId,
-      courseId: ctx.courseId ?? -1,
+      courseId: ctx.courseId,
       projectId: ctx.projectId,
     });
 
@@ -184,7 +183,7 @@ const getCompilerExplanation = async function (req, res) {
       userCodeContent: await userCode(ctx),
       error: output,
       userId: ctx.userId,
-      courseId: ctx.courseId ?? -1,
+      courseId: ctx.courseId,
       projectId: ctx.projectId,
     });
 
@@ -214,7 +213,7 @@ const getCodeExplanation = async function (req, res) {
       code: await userCode(ctx),
       selectedCode: selection,
       userId: ctx.userId,
-      courseId: ctx.courseId ?? -1,
+      courseId: ctx.courseId,
       projectId: ctx.projectId,
     });
 
@@ -249,7 +248,7 @@ const getCodeReview = async function (req, res) {
       staticFilesContent: staticFiles.map((file) => file.content).join('\n'),
       filteredFiles,
       userId: ctx.userId,
-      courseId: ctx.courseId ?? -1,
+      courseId: ctx.courseId,
       projectId: ctx.projectId,
     });
 
