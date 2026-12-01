@@ -6,7 +6,6 @@
  * Controller for the projects.
  */
 
-const _ = require('lodash');
 const { Op } = require('sequelize');
 const db = require('../models');
 const projectSrv = require('../services/projectSrv.js');
@@ -388,10 +387,8 @@ const putProject = async (req, res) => {
       const newFiles = files.filter((file) => file.id < 0);
 
       // Files missing in the request are deleted
-      const fileIdsToDelete = _.difference(
-        project.fileSet.map((file) => file.id),
-        filesToUpdate.map((file) => file.id),
-      );
+      const keptIds = new Set(filesToUpdate.map((file) => file.id));
+      const fileIdsToDelete = project.fileSet.map((file) => file.id).filter((id) => !keptIds.has(id));
       await projectSrv.removeFilesFromProject(fileIdsToDelete, project, transaction);
 
       await projectSrv.updateExistingFiles(filesToUpdate, project, transaction);

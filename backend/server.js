@@ -7,9 +7,8 @@
 const express = require('express');
 const path = require('path');
 const http = require('http');
-const bodyParser = require('body-parser');
 const session = require('express-session');
-const MongoStore = require('connect-mongo');
+const { MongoStore } = require('connect-mongo');
 const mongoose = require('mongoose');
 const passport = require('passport');
 const httpProxy = require('http-proxy');
@@ -41,8 +40,8 @@ if (proxyMantra) {
   });
 }
 
-app.use(bodyParser.json({ limit: '50mb' }));
-app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // kept for the login check of WebSocket upgrades
 let sessionMiddleware;

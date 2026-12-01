@@ -7,30 +7,36 @@
 </div>
 
 <!-- INSTALLATION -->
+
 ## Installation
+
 Clone the repository to your server
+
 ```
 git clone https://github.com/zhaw-iwi/codeboard.git
 ```
 
 The repository has two parts, each with its own `package.json`:
 
-* `backend/`: Express server (API, LTI, proxy to Mantra)
-* `frontend/`: Vue app (Vite, Vuetify)
+- `backend/`: Express server (API, LTI, proxy to Mantra)
+- `frontend/`: Vue app (Vite, Vuetify)
 
 Install the dependencies of both
+
 ```
 cd codeboard/backend && npm install
 cd ../frontend && npm install
 ```
 
 ### Requirements
+
 codeboard requires NodeJS, MySQL, MongoDB.
 
-* Nodejs: 20.19 or newer (needed by Vite)
-* MongoDB: tested with version 5.7.0
+- Nodejs: 24 or newer
+- MongoDB: tested with version 5.7.0
 
 ### Preparing the server
+
 We need to install MySQL and create a database:
 
 ```
@@ -54,8 +60,11 @@ sudo mysql_secure_installation
 We also need to install MongoDB. Follow the instructions [here](https://www.digitalocean.com/community/tutorials/how-to-install-mongodb-on-ubuntu-14-04).
 
 <!-- CONFIGURATION -->
+
 ## Configuration
+
 Settings like database credentials, Mantra and OpenAI are read from `backend/.env` (not in git)
+
 ```
 cd backend
 cp .env.example .env
@@ -65,8 +74,11 @@ Variables that are already set in the environment (e.g. by pm2) take precedence 
 The defaults are in `backend/lib/config/config.js`.
 
 <!-- RUN AND TEST -->
+
 ## Run and Test
+
 Run codeboard in development mode
+
 ```
 # backend on http://localhost:3000
 cd backend && npm start
@@ -76,13 +88,17 @@ cd frontend && npm run dev
 ```
 
 Test the backend
+
 ```
 cd backend && npm test
 ```
 
 <!-- DEPLOYMENT -->
+
 ## Deployment
+
 The app is built on the server; pm2 runs `backend/server.js`, `backend/.env` contains `NODE_ENV=production`.
+
 ```
 git pull
 cd backend && npm ci
@@ -93,11 +109,15 @@ pm2 reload <app>
 Images uploaded by project owners are stored in `backend/public/images/projects` (not in git).
 
 <!-- IMPLEMENTATION -->
+
 ## Implementation
+
 ### API Documentation
+
 Explore the API endpoints using the following [Postman collection](https://documenter.getpostman.com/view/18706406/2sA3BkcYVT). This collection includes all the necessary requests to interact with our application effectively.
 
 ## License
+
 This project is available under the MIT license. See [LICENSE](https://github.com/codeboardio/mantra/blob/master/LICENSE) for the full license text.
 
 _Important_: This project may use 3rd party software which uses others licenses. If you're planning to use this project, make sure your use-case complies with all 3rd party licenses.

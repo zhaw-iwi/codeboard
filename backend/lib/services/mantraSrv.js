@@ -4,7 +4,6 @@
  * Calls Mantra, the server that compiles and runs the student code.
  */
 const config = require('../config/config.js');
-const request = require('bluebird').promisifyAll(require('request'));
 
 // ids come from the client, encoded so they can't change the path
 const mantraUrl = (...ids) => `${config.mantra.url}:${config.mantra.port}/${ids.map(encodeURIComponent).join('/')}`;
@@ -14,18 +13,25 @@ const mantraUrl = (...ids) => `${config.mantra.url}:${config.mantra.port}/${ids.
  * @param {String} url
  * @param {String} [mantraNode] load balancer node that holds the container, sent as cookie
  * @param {Object} [body] JSON payload
- * @returns {Promise<Object>} the response; rejects with an error that has Mantra's statusCode and msg as message
+ * @returns {Promise<{body: Object, cookies: String[]}>} the JSON answer and the set-cookie headers;
+ *   rejects with an error that has Mantra's statusCode and msg as message
  */
 const postToMantra = async (url, mantraNode, body) => {
-  const headers = mantraNode ? { cookie: `${config.mantra.cookieName}=${mantraNode}` } : {};
-  const res = await request.postAsync({ url, json: true, headers, body });
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  if (mantraNode) headers.Cookie = `${config.mantra.cookieName}=${mantraNode}`;
 
-  if (res.statusCode >= 400) {
-    const error = new Error(res.body?.msg);
-    error.statusCode = res.statusCode;
+  const res = await fetch(url, { method: 'POST', headers, body: body && JSON.stringify(body) });
+  const text = await res.text();
+  const isJson = Boolean(text) && Boolean(res.headers.get('content-type')?.includes('application/json'));
+  const data = isJson ? JSON.parse(text) : undefined;
+
+  if (!res.ok) {
+    const error = new Error(data?.msg);
+    error.statusCode = res.status;
     throw error;
   }
-  return res;
+  return { body: data, cookies: res.headers.getSetCookie() };
 };
 
 /**
@@ -42,8 +48,8 @@ const splitMantraId = (id) => {
 };
 
 // load balancer cookie "<cookieName>=<mantraNode>~…"
-const getMantraNode = (headers) => {
-  const cookie = (headers['set-cookie'] ?? []).findLast((c) => c.startsWith(`${config.mantra.cookieName}=`));
+const getMantraNode = (cookies) => {
+  const cookie = cookies.findLast((c) => c.startsWith(`${config.mantra.cookieName}=`));
   const value = cookie?.split('=')[1] ?? '';
   return value.includes('~') ? value.split('~')[0] : '';
 };
@@ -56,9 +62,8 @@ const getMantraNode = (headers) => {
  */
 const executeCommand = async (data) => {
   const { mantraId, mantraNode } = splitMantraId(data.id);
-  const res = await postToMantra(mantraUrl(mantraId), mantraNode, data);
-  const body = res.body;
-  const resNode = getMantraNode(res.headers);
+  const { body, cookies } = await postToMantra(mantraUrl(mantraId), mantraNode, data);
+  const resNode = getMantraNode(cookies);
   const payload = { id: resNode ? `${resNode}~${body.id}` : body.id };
 
   if (body.stream === false) {

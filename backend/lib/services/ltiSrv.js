@@ -5,9 +5,10 @@
  */
 const db = require('../models');
 const crypto = require('crypto');
-const request = require('bluebird').promisifyAll(require('request'));
 const oauthSignature = require('oauth-signature');
 const config = require('../config/config.js');
+
+const rfc3986 = new oauthSignature.Rfc3986();
 
 const gradeErrorMsg =
   'Error while submitting the grade to the course platform. Submit again or report the problem to the course admin.';
@@ -25,8 +26,10 @@ const isRequestAuthorized = async (req) => {
   const { oauth_signature: signature, ...parameters } = req.body;
   // behind the load balancer the host of the request isn't the public one
   const url = config.host + req.originalUrl;
-  const expectedSignature = oauthSignature.generate(req.method, url, parameters, prj.ltiSecret, '');
-  return signature === oauthSignature.Rfc3986.prototype.decode(expectedSignature);
+  const expectedSignature = oauthSignature.generate(req.method, url, parameters, prj.ltiSecret, '', {
+    encodeSignature: false,
+  });
+  return signature === expectedSignature;
 };
 
 /**
@@ -57,13 +60,42 @@ const createLtiUser = async (req) => {
 };
 
 /**
+ * OAuth 1.0 Authorization header (HMAC-SHA1) of a POST without form parameters, e.g. the grade passback.
+ * @param url
+ * @param key the LTI key
+ * @param secret the LTI secret
+ * @param bodyHash base64 SHA-1 of the body
+ * @returns {String}
+ */
+const oauthHeader = (url, key, secret, bodyHash) => {
+  const { origin, pathname, searchParams } = new URL(url);
+  const params = {
+    oauth_body_hash: bodyHash,
+    oauth_consumer_key: key,
+    oauth_nonce: crypto.randomBytes(16).toString('hex'),
+    oauth_signature_method: 'HMAC-SHA1',
+    oauth_timestamp: String(Math.floor(Date.now() / 1000)),
+    oauth_version: '1.0',
+  };
+  // the query of the url is signed too
+  const signedParams = { ...Object.fromEntries(searchParams), ...params };
+  const signature = oauthSignature.generate('POST', origin + pathname, signedParams, secret, '', {
+    encodeSignature: false,
+  });
+  const fields = Object.entries({ ...params, oauth_signature: signature }).map(
+    ([name, value]) => `${name}="${rfc3986.encode(value)}"`,
+  );
+  return `OAuth ${fields.join(', ')}`;
+};
+
+/**
  * Sends a grade to the outcome service of the LTI tool consumer.
  * @param grade
  * @param sourcedId identifies the student and the exercise
  * @param url the outcome service
  * @param key the LTI key
  * @param secret the LTI secret
- * @returns {Promise<Object>} the response of the tool consumer
+ * @returns {Promise<Response>} the response of the tool consumer
  */
 const sendGrade = async (grade, sourcedId, url, key, secret) => {
   const xmlEscape = (text) =>
@@ -103,18 +135,13 @@ const sendGrade = async (grade, sourcedId, url, key, secret) => {
     '</imsx_POXBody>' +
     '</imsx_POXEnvelopeRequest>';
 
-  // LTI 1.1.1 requires an oauth_body_hash (section 4.3), request doesn't add it
+  // LTI 1.1.1 requires an oauth_body_hash (section 4.3)
   const bodyHash = crypto.createHash('sha1').update(payload).digest('base64');
 
-  return request.postAsync({
-    url,
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/xml', Authorization: oauthHeader(url, key, secret, bodyHash) },
     body: payload,
-    oauth: { consumer_key: key, consumer_secret: secret, body_hash: bodyHash },
-    followAllRedirects: true,
-    headers: {
-      'Content-Type': 'application/xml',
-      'Content-Length': Buffer.byteLength(payload),
-    },
   });
 };
 
@@ -158,10 +185,11 @@ const submitGradeToLtiToolConsumer = async (projectId, ltiSessionId, ltiUser, lt
       prj.ltiKey,
       prj.ltiSecret,
     );
+    const answer = await res.text();
     // the tool consumer answers 200 also when it rejects the grade, imsx_codeMajor tells
-    const isAccepted = res.statusCode === 200 && /<imsx_codeMajor>\s*success\s*<\/imsx_codeMajor>/i.test(res.body);
+    const isAccepted = res.status === 200 && /<imsx_codeMajor>\s*success\s*<\/imsx_codeMajor>/i.test(answer);
     if (!isAccepted) {
-      return fail(gradeErrorMsg, `tool consumer answered ${res.statusCode}: ${String(res.body).slice(0, 500)}`);
+      return fail(gradeErrorMsg, `tool consumer answered ${res.status}: ${answer.slice(0, 500)}`);
     }
 
     return { success: true, message: 'Your solution was successfully submitted.' };

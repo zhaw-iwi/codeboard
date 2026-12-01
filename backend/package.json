@@ -20,29 +20,24 @@
     "url": "git://github.com/zhaw-iwi/codeboard"
   },
   "dependencies": {
-    "bluebird": "3.7.2",
-    "body-parser": "^2.2.0",
     "busboy": "^1.6.0",
     "compression": "^1.8.1",
-    "connect-mongo": "^5.1.0",
-    "express": "^5.1.0",
-    "express-session": "^1.18.2",
-    "express-validator": "^7.2.1",
+    "connect-mongo": "^6.0.0",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
     "http-proxy": "^1.18.1",
-    "lodash": "^4.17.21",
-    "mongodb": "^6.20.0",
-    "mongoose": "^8.18.1",
-    "mysql2": "^3.15.0",
+    "mongodb": "^7.9.1",
+    "mongoose": "^9.13.1",
+    "mysql2": "^3.26.0",
     "nodemailer": "1.3.4",
     "oauth-signature": "1.5.0",
     "openai": "^5.21.0",
     "passport": "0.7.0",
     "passport-local": "1.0.0",
-    "request": "^2.88.2",
     "sequelize": "^6.37.7"
   },
   "engines": {
-    "node": ">=0.12.x"
+    "node": ">=24"
   },
   "license": "MIT"
 }

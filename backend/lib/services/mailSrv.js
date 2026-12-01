@@ -10,19 +10,18 @@
 'use strict';
 
 const nodemailer = require('nodemailer');
-const Bluebird = require('bluebird');
+const { promisify } = require('util');
 const config = require('../config/config.js');
 
 const sender = '"Codeboard" <noreply@codeboard.sml.zhaw.ch>';
 
-// sendmail transport, promisified (sendMailAsync)
-const transport = Bluebird.promisifyAll(
-  nodemailer.createTransport({
-    sendmail: true,
-    newline: 'unix',
-    path: '/usr/sbin/sendmail',
-  }),
-);
+const transport = nodemailer.createTransport({
+  sendmail: true,
+  newline: 'unix',
+  path: '/usr/sbin/sendmail',
+});
+// nodemailer 1.x only has callbacks
+const sendMail = promisify(transport.sendMail.bind(transport));
 
 /**
  * Mail to a student when a teacher answered in the chat
@@ -32,7 +31,7 @@ const transport = Bluebird.promisifyAll(
  * @returns {Promise<Object>} the info of nodemailer
  */
 const sendTeacherAddedAnswerMail = async (email, name, projectName) =>
-  transport.sendMailAsync({
+  sendMail({
     from: sender,
     to: email,
     subject: 'Frage zur Aufgabe ' + projectName,
@@ -57,7 +56,7 @@ const sendTeacherAddedAnswerMail = async (email, name, projectName) =>
  * @returns {Promise<Object>} the info of nodemailer
  */
 const sendStudentRequestsHelpMail = async (name, projectName, courseName, chatLineReference) =>
-  transport.sendMailAsync({
+  sendMail({
     from: sender,
     to: '"ZHAW SML Java Kurs" <javakurs.iwi@zhaw.ch>',
     subject: `Neue Hilfe-Anfrage${courseName ? ' (' + courseName + ')' : ''}`,
