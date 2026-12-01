@@ -73,6 +73,7 @@ const roby = computed(() => {
     case 'error':
       return {
         mood: 'worried',
+        error: true,
         text: 'Bei der Überprüfung ist ein Fehler aufgetreten. Bitte versuche es erneut. Wenn der Fehler bleibt, wende dich an deine Kursleitung.',
       };
     default:
@@ -122,7 +123,7 @@ watch(
     </template>
 
     <!-- Feedback and tests -->
-    <RobyMessage :mood="roby.mood">{{ roby.text }}</RobyMessage>
+    <RobyMessage :mood="roby.mood" :error="roby.error">{{ roby.text }}</RobyMessage>
 
     <div>
       <div class="text-subtitle-2 text-medium-emphasis mb-2">Deine Lösung muss folgende Tests bestehen</div>

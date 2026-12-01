@@ -10,7 +10,7 @@ const ide = useIdeStore();
 const chat = useChatStore();
 
 const loading = ref(false);
-const failed = ref(false);
+const error = ref('');
 const showOlder = ref(false);
 
 const tips = computed(() => [].concat(ide.config.Help?.tips ?? []));
@@ -43,44 +43,39 @@ const formatDate = (value) =>
     minute: '2-digit',
   });
 
+const loadTips = async () => {
+  try {
+    await chat.load();
+  } catch {
+    error.value = 'Die Tipps konnten nicht geladen werden. Versuche es nochmals.';
+  }
+};
+
 const requestHint = async () => {
   loading.value = true;
-  failed.value = false;
+  error.value = '';
   try {
     await chat.requestHint();
-  } catch (error) {
+  } catch (err) {
     // All tips sent meanwhile: the history shows them
-    if (error.response?.status === 409) await chat.load();
-    else failed.value = true;
+    if (err.response?.status === 409) await loadTips();
+    else error.value = 'Der Tipp konnte nicht abgerufen werden. Versuche es nochmals.';
   } finally {
     loading.value = false;
   }
 };
 
-onMounted(async () => {
-  try {
-    await chat.load();
-  } catch {
-    failed.value = true;
-  }
-});
+onMounted(loadTips);
 </script>
 
 <template>
   <SidebarPanel title="Tipps zur Aufgabe">
-    <RobyMessage v-if="remaining > 0 || !canRequest" mood="neutral">
+    <RobyMessage v-if="error" mood="worried" error>{{ error }}</RobyMessage>
+    <RobyMessage v-else-if="remaining > 0 || !canRequest" mood="neutral">
       Nutze diesen Tab, wenn du Schwierigkeiten hast, diese Aufgabe zu lösen. Drücke auf den grünen Knopf und lass dir
       Tipps zu dieser Aufgabe anzeigen.
     </RobyMessage>
     <RobyMessage v-else mood="worried">Du hast alle verfügbaren Tipps für diese Aufgabe abgefragt.</RobyMessage>
-
-    <v-alert
-      v-if="failed"
-      type="error"
-      variant="tonal"
-      density="compact"
-      text="Die Tipps konnten nicht geladen werden. Bitte versuche es erneut."
-    />
 
     <!-- Newest tip first -->
     <RobyMessage

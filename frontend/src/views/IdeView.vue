@@ -388,11 +388,16 @@ watch(() => route.path, loadProject, { immediate: true });
         <v-spacer />
 
         <!-- Project title -->
-        <div class="d-flex align-center ga-2 text-subtitle-1 text-truncate">
-          <v-icon v-if="roleIcons[ide.project.userRole]" :icon="roleIcons[ide.project.userRole]" size="small" />
-          <v-icon v-if="ide.project.projectCompleted" icon="mdi-check-circle-outline" color="success" size="small" />
-          <span class="text-truncate" :title="ide.project.name">{{ ide.project.name }}</span>
-        </div>
+        <v-chip
+          :prepend-icon="roleIcons[ide.project.userRole]"
+          :title="ide.project.name"
+          color="primary"
+          class="font-weight-bold"
+          style="max-width: 100%"
+        >
+          <span class="text-truncate">{{ ide.project.name }}</span>
+          <v-icon v-if="ide.project.projectCompleted" icon="mdi-check-circle" color="success" end />
+        </v-chip>
 
         <v-spacer />
       </div>
