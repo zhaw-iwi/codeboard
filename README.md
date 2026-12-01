@@ -24,8 +24,6 @@ cd codeboard/backend && npm install
 cd ../frontend && npm install
 ```
 
-`app/` contains the old AngularJS frontend. It is only kept as reference during the rewrite and will be removed.
-
 ### Requirements
 codeboard requires NodeJS, MySQL, MongoDB.
 

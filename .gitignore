@@ -1,19 +1,6 @@
 # NodeJS dependencies
 node_modules
 
-# Bower dependencies
-app/bower_components
-
-# tmp folders created by Grunt
-.tmp
-.sass-cache
-
-# the folder created when running "grunt build" || use submodule instead
-/distRepo/
-
-# Ignore the profile pictures of users
-app/images/users/profiles
-
 # Uploaded images
 backend/public/
 
