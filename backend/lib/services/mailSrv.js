@@ -7,45 +7,33 @@
  *
  */
 
-const db = require('../models');
+'use strict';
+
 const nodemailer = require('nodemailer');
-const Promise = require('bluebird');
+const Bluebird = require('bluebird');
 const config = require('../config/config.js');
 
-// create reusable transport object (using sendmail transport)
-// promisify the transport and sendMail operations
-var transport = Promise.promisifyAll(
+const sender = '"Codeboard" <noreply@codeboard.sml.zhaw.ch>';
+
+// sendmail transport, promisified (sendMailAsync)
+const transport = Bluebird.promisifyAll(
   nodemailer.createTransport({
     sendmail: true,
     newline: 'unix',
     path: '/usr/sbin/sendmail',
-  })
+  }),
 );
 
 /**
- * Sends an email throught the Codeboard Email account.
- * @param {String} aFrom sender address of the email
- * @param {String} aTo receiver address of the email
- * @param {String} aSubject the email's subject
- * @param {String} aText the email's text
- * @return {Promise} a bluebird promise that resolves to function(error, info)
+ * Mail to a student when a teacher answered in the chat
+ * @param email address of the student
+ * @param name name of the student
+ * @param projectName
+ * @returns {Promise<Object>} the info of nodemailer
  */
-let sendMail = function (aFrom, aTo, aSubject, aText) {
-  return transport.sendMailAsync({
-    from: aFrom,
-    to: aTo,
-    subject: aSubject,
-    text: aText,
-  });
-};
-
-/**
- * This mail is sent when the teacher writes something in the chat
- * @returns {Promise}
- */
-let sendTeacherAddedAnswerMail = function (email, name, projectName) {
-  let teacherAddedAnswerMail = {
-    from: 'noreply@codeboard.sml.zhaw.ch "Codeboard"',
+const sendTeacherAddedAnswerMail = async (email, name, projectName) =>
+  transport.sendMailAsync({
+    from: sender,
     to: email,
     subject: 'Frage zur Aufgabe ' + projectName,
     text:
@@ -58,25 +46,20 @@ let sendTeacherAddedAnswerMail = function (email, name, projectName) {
       'Codeboard\n\n' +
       '--------------------------------------------------\n' +
       'Dies ist eine automatisch generierte Nachricht. Antworten auf diese E-Mail werden nicht gelesen.\n',
-  };
-
-  // send the mail and return a promise
-  return sendMail(
-    teacherAddedAnswerMail.from,
-    teacherAddedAnswerMail.to,
-    teacherAddedAnswerMail.subject,
-    teacherAddedAnswerMail.text
-  );
-};
+  });
 
 /**
- * This mail is sent when a student requests helps in the chat
- * @returns {Promise}
+ * Mail to the teachers when a student requests help in the chat
+ * @param name name of the student
+ * @param projectName
+ * @param courseName name of the course, false for none
+ * @param chatLineReference path of the help request, appended to config.host
+ * @returns {Promise<Object>} the info of nodemailer
  */
-let sendStudentRequestsHelpMail = function (name, projectName, courseName, chatLineReference) {
-  let studentRequestsHelpMail = {
-    from: 'noreply@codeboard.sml.zhaw.ch "Codeboard"',
-    to: 'javakurs.iwi@zhaw.ch "ZHAW SML Java Kurs"',
+const sendStudentRequestsHelpMail = async (name, projectName, courseName, chatLineReference) =>
+  transport.sendMailAsync({
+    from: sender,
+    to: '"ZHAW SML Java Kurs" <javakurs.iwi@zhaw.ch>',
     subject: `Neue Hilfe-Anfrage${courseName ? ' (' + courseName + ')' : ''}`,
     text:
       `Hallo\n\n` +
@@ -84,20 +67,9 @@ let sendStudentRequestsHelpMail = function (name, projectName, courseName, chatL
       `${config.host}${chatLineReference}\n\n` +
       `Gruss\n` +
       `Codeboard\n\n`,
-  };
+  });
 
-  // send the mail and return a promise
-  return sendMail(
-    studentRequestsHelpMail.from,
-    studentRequestsHelpMail.to,
-    studentRequestsHelpMail.subject,
-    studentRequestsHelpMail.text
-  );
-};
-
-// export the service functions
 module.exports = {
-  sendMail,
   sendTeacherAddedAnswerMail,
   sendStudentRequestsHelpMail,
 };

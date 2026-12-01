@@ -8,29 +8,26 @@
  * @author Janick Michot
  */
 
+module.exports = (sequelize, DataTypes) => {
+  const HelpRequest = sequelize.define('HelpRequest', {
+    // status of the help request (open, pending, resolved ...)
+    status: DataTypes.STRING,
 
-module.exports = function(sequelize, DataTypes) {
-  var HelpRequest = sequelize.define(
-    'HelpRequest',
-    {
-      // status of this help request (open, pending, resolved ...)
-      status: DataTypes.STRING,
+    // the files of the user's project as a JSON array; 'MEDIUMTEXT' is MySQL specific
+    userFilesDump: 'MEDIUMTEXT',
 
-      // stores all the data from the user's project (as a big JSON array)
-      userFilesDump: 'MEDIUMTEXT', // Note: this 'hack' gets us the right data type for MYSQL; might not work with other DB systems
+    // the files that were hidden at the time of the help request
+    hiddenFilesDump: 'MEDIUMTEXT',
+  });
 
-      // stores the files that were hidden by the time of the submission
-      hiddenFilesDump: 'MEDIUMTEXT'// Note: this 'hack' gets us the right data type for MYSQL; might not work with other DB systems
-    }
-  );
-
-    HelpRequest.associate = function(models) {
-        HelpRequest.hasMany(models.ChatLine, {as: "subject", foreignKey: "subjectId", onDelete: 'CASCADE'});
-        HelpRequest.belongsTo(models.Project, {as: 'project', onDelete: 'CASCADE'});
-        HelpRequest.belongsTo(models.User, {as: 'user', constraints: false}); // Note: disable the default constraints of belongsTo because a request might be by an anonymous user
-        HelpRequest.belongsTo(models.LtiSession, {as: 'ltiSession', constraints: false}); // Note: disable the default constraints of belongsTo because a request might not have an associated LTI session
-        HelpRequest.belongsTo(models.Course, {as: 'course', constraints: false}); // Note: disable the default constraints of belongsTo because a request might not have a course
-    };
+  HelpRequest.associate = (models) => {
+    HelpRequest.hasMany(models.ChatLine, { as: 'subject', foreignKey: 'subjectId', onDelete: 'CASCADE' });
+    HelpRequest.belongsTo(models.Project, { as: 'project', onDelete: 'CASCADE' });
+    // no constraints: the user might be anonymous, the LTI session and the course might not exist
+    HelpRequest.belongsTo(models.User, { as: 'user', constraints: false });
+    HelpRequest.belongsTo(models.LtiSession, { as: 'ltiSession', constraints: false });
+    HelpRequest.belongsTo(models.Course, { as: 'course', constraints: false });
+  };
 
   return HelpRequest;
 };

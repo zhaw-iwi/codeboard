@@ -1,24 +1,22 @@
 'use strict';
 
 /**
- * The controller for handling requests related
- * to a courses.
+ * Controller for the courses.
  *
  * @author Janick Michot
  * @date 06.02.2020
  */
 
+const { Op } = require('sequelize');
 const db = require('../models');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
-const courseSrv = require('../services/courseSrv');
-const Sequelize = require('sequelize');
-const Op = Sequelize.Op;
+const courseSrv = require('../services/courseSrv.js');
 
 /**
  * Returns an error message if the course name or context ID is invalid
  */
-const validateCourse = function (body) {
+const validateCourse = (body) => {
   if (typeof body?.coursename !== 'string' || !body.coursename.trim()) return 'Course name is required.';
   if (!String(body.contextId ?? '').trim()) return 'Context ID is required.';
   return null;
@@ -28,7 +26,7 @@ const validateCourse = function (body) {
  * Creates a new course for the authenticated user.
  * Assumes: user is authenticated
  */
-const createCourseForUser = async function (req, res) {
+const createCourseForUser = async (req, res) => {
   const error = validateCourse(req.body);
   if (error) return res.status(400).json({ message: error });
 
@@ -46,17 +44,17 @@ const createCourseForUser = async function (req, res) {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ message: 'Context ID already in use.' });
     }
-    console.log('Error while creating course: ', { error: err.message });
+    console.log(err);
     res.status(500).json({ message: 'Error while creating the course.' });
   }
 };
 
 /**
- * Get user and all his own courses (courseOwnerSet)
+ * Returns the user and the courses he owns (courseOwnerSet)
  * @param req
  * @param res
  */
-const getUserCourses = async function (req, res) {
+const getUserCourses = async (req, res) => {
   try {
     const usr = await db.User.findOne({
       attributes: ['id', 'username'],
@@ -65,22 +63,20 @@ const getUserCourses = async function (req, res) {
     });
     res.status(200).json(usr);
   } catch (err) {
-    console.log('Error while loading courses: ', { error: err.message });
-    res.status(500).json({ message: 'Failed to load courses.' });
+    console.log(err);
+    res.status(500).json({ message: 'Error while loading the courses.' });
   }
 };
 
 /**
- * Get all projects of a requested course
+ * Returns a course with its projects
  * @param req
  * @param res
  */
-const getCourseProjects = async function (req, res) {
+const getCourseProjects = async (req, res) => {
   try {
-    const courseId = req.params.courseId;
-
     const courseProjects = await db.Course.findOne({
-      where: { id: courseId },
+      where: { id: req.params.courseId },
       include: [
         {
           model: db.Project,
@@ -91,192 +87,164 @@ const getCourseProjects = async function (req, res) {
         },
       ],
     });
+    if (!courseProjects) return res.status(404).json({ message: 'Course not found.' });
 
-    if (courseProjects) {
-      res.json(courseProjects);
-    } else {
-      res.status(404).json({ message: 'Course not found.' });
-    }
+    res.status(200).json(courseProjects);
   } catch (err) {
-    console.log('Error while loading projects of course: ', { error: err.message });
-    res.status(500).json({ message: 'Failed to load projects of the course.' });
+    console.log(err);
+    res.status(500).json({ message: 'Error while loading the projects of the course.' });
   }
 };
 
 /**
- * Returns all help requests for a given courseId.
+ * Returns all help requests of a course, each with the best submission of the user.
+ * Optional query: ?userId=someUserId
  * Assumes: a valid :courseId
  * Assumes: it's established that the request was made a legit owner of the course
  * @author Janick Michot
  */
-const getCourseHelpRequests = function (req, res) {
-  // get the projectId from the Url path
-  var courseId = req.params.courseId;
-  // there could be a query ?view=compact
-  var _viewQuery = typeof req.query.view !== 'undefined' ? req.query.view : null;
-  // there could be a query ?userId=someUserId
-  var _userIdQuery = typeof req.query.userId !== 'undefined' ? req.query.userId : null;
+const getCourseHelpRequests = async (req, res) => {
+  const courseId = req.params.courseId;
+  const userId = req.query.userId ?? null;
 
-  helpRequestSrv
-    .getAllHelpRequestsForCourse(courseId, _viewQuery, _userIdQuery)
-    .then(function (data) {
-      let promises = [];
-      var orderBy = [
-        ['testResult', 'DESC'],
-        ['updatedAt', 'DESC'],
-      ];
-      data.forEach(function (helprequest) {
-        var promise = submissionSrv
-          .getSubmissions(helprequest.projectId, helprequest.userId, courseId, orderBy)
-          .then(function (submissions) {
-            helprequest.dataValues.bestSubmission = submissions[0];
-          });
-        promises.push(promise);
-      });
-
-      // promise all and return data
-      return Promise.all(promises).then(() => data);
-    })
-    .then(function (data) {
-      res.status(200).json(data);
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ msg: 'Error while fetching submission data.' });
-    });
+  try {
+    const data = await helpRequestSrv.getAllHelpRequestsForCourse(courseId, userId);
+    const orderBy = [
+      ['testResult', 'DESC'],
+      ['updatedAt', 'DESC'],
+    ];
+    // Best submission per help request
+    await Promise.all(
+      data.map(async (helpRequest) => {
+        const submissions = await submissionSrv.getSubmissions(
+          helpRequest.projectId,
+          helpRequest.userId,
+          courseId,
+          orderBy,
+        );
+        helpRequest.dataValues.bestSubmission = submissions[0];
+      }),
+    );
+    res.status(200).json(data);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching help request data.' });
+  }
 };
 
 /**
- * Returns all help requests for a given courseId and a given projectId
+ * Returns all help requests of a project in a course.
+ * Optional query: ?userId=someUserId
  * Assumes: a valid :courseId and a valid :projectId
  * Assumes: it's established that the request was made a legit owner of the course and project
  * @author Janick Michot
  */
-const getCourseProjectHelpRequests = function (req, res) {
-  // get the courseId from the Url path
-  var courseId = req.params.courseId;
-  // get the projectId from the Url path
-  var projectId = req.params.projectId;
-  // there could be a query ?view=compact
-  var _viewQuery = typeof req.query.view !== 'undefined' ? req.query.view : null;
-  // there could be a query ?userId=someUserId
-  var _userIdQuery = typeof req.query.userId !== 'undefined' ? req.query.userId : null;
+const getCourseProjectHelpRequests = async (req, res) => {
+  const { courseId, projectId } = req.params;
+  const userId = req.query.userId ?? null;
 
-  helpRequestSrv
-    .getAllHelpRequestsForCourseProject(courseId, projectId, _viewQuery, _userIdQuery)
-    .then(function (data) {
-      res.status(200).json(data);
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ msg: 'Error while fetching help request data.' });
-    });
+  try {
+    const data = await helpRequestSrv.getAllHelpRequestsForCourseProject(courseId, projectId, userId);
+    res.status(200).json(data);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching help request data.' });
+  }
 };
 
 /**
- * Returns all help requests for a given courseId.
+ * Returns all submissions of a course.
+ * Optional query: ?userId=someUserId
  * Assumes: a valid :courseId
  * Assumes: it's established that the request was made a legit owner of the course
  * @author Janick Michot
  */
-const getCourseSubmissions = function (req, res) {
-  // get the projectId from the Url path
-  var courseId = req.params.courseId;
-  // there could be a query ?view=compact
-  var _viewQuery = typeof req.query.view !== 'undefined' ? req.query.view : null;
-  // there could be a query ?userId=someUserId
-  var _userIdQuery = typeof req.query.userId !== 'undefined' ? req.query.userId : null;
+const getCourseSubmissions = async (req, res) => {
+  const courseId = req.params.courseId;
+  const userId = req.query.userId ?? null;
 
-  submissionSrv
-    .getAllSubmissionsForCourse(courseId, _viewQuery, _userIdQuery)
-    .then(function (data) {
-      res.status(200).json(data);
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ msg: 'Error while fetching help request data.' });
-    });
+  try {
+    const data = await submissionSrv.getAllSubmissionsForCourse(courseId, userId);
+    res.status(200).json(data);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching submission data.' });
+  }
 };
 
 /**
- * Returns all submissions for a given courseId and a given projectId
+ * Returns all submissions of a project in a course.
+ * Optional query: ?userId=someUserId
  * Assumes: a valid :courseId and a valid :projectId
  * Assumes: it's established that the request was made a legit owner of the course and project
  * @author Janick Michot
  */
-const getCourseProjectSubmissions = function (req, res) {
-  // get the courseId from the Url path
-  var courseId = req.params.courseId;
-  // get the projectId from the Url path
-  var projectId = req.params.projectId;
-  // there could be a query ?view=compact
-  var _viewQuery = typeof req.query.view !== 'undefined' ? req.query.view : null;
-  // there could be a query ?userId=someUserId
-  var _userIdQuery = typeof req.query.userId !== 'undefined' ? req.query.userId : null;
+const getCourseProjectSubmissions = async (req, res) => {
+  const { courseId, projectId } = req.params;
+  const userId = req.query.userId ?? null;
 
-  submissionSrv
-    .getAllSubmissionsForCourseProject(courseId, projectId, _viewQuery, _userIdQuery)
-    .then(function (data) {
-      res.status(200).json(data);
-    })
-    .catch(function (err) {
-      console.log(err);
-      res.status(500).json({ msg: 'Error while fetching help request data.' });
-    });
+  try {
+    const data = await submissionSrv.getAllSubmissionsForCourseProject(courseId, projectId, userId);
+    res.status(200).json(data);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching submission data.' });
+  }
 };
 
 /**
- * Get all projects by a given courseId
+ * Returns the versions of all projects that users saved in a course
  * @param req
  * @param res
  */
-const getCourseUserProjects = function (req, res) {
-  var _courseId = req.params.courseId;
-
-  db.UserProject.findAll({
-    attributes: ['id', 'updatedAt', 'isLastStoredByOwner', 'projectId'],
-    where: { courseId: _courseId },
-    include: [
-      { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
-      { model: db.Project, as: 'project', attributes: [['id', 'projectId'], 'projectname'] },
-    ],
-    order: [['user', 'username', 'asc']],
-  }).then(function (result) {
+const getCourseUserProjects = async (req, res) => {
+  try {
+    const result = await db.UserProject.findAll({
+      attributes: ['id', 'updatedAt', 'isLastStoredByOwner', 'projectId'],
+      where: { courseId: req.params.courseId },
+      include: [
+        { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
+        { model: db.Project, as: 'project', attributes: [['id', 'projectId'], 'projectname'] },
+      ],
+      order: [['user', 'username', 'asc']],
+    });
     res.status(200).json(result);
-  });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching the user projects of the course.' });
+  }
 };
 
 /**
- * Get a specific project in a given course
+ * Returns the versions of a project that users saved in a course
  * @param req
  * @param res
  */
-const getCourseProjectUserProjects = function (req, res) {
-  var _courseId = req.params.courseId,
-    _projectId = req.params.projectId;
+const getCourseProjectUserProjects = async (req, res) => {
+  const { courseId, projectId } = req.params;
 
-  db.UserProject.findAll({
-    attributes: ['id', 'updatedAt', 'isLastStoredByOwner', 'projectId'],
-    where: { courseId: _courseId, projectId: _projectId },
-    include: [
-      { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
-      { model: db.Project, as: 'project', attributes: [['id', 'projectId'], 'projectname'] },
-    ],
-    order: [['updatedAt', 'asc']],
-  })
-    .then(function (result) {
-      res.status(200).json(result);
-    })
-    .catch(function (err) {
-      res.sendStatus(404);
+  try {
+    const result = await db.UserProject.findAll({
+      attributes: ['id', 'updatedAt', 'isLastStoredByOwner', 'projectId'],
+      where: { courseId, projectId },
+      include: [
+        { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
+        { model: db.Project, as: 'project', attributes: [['id', 'projectId'], 'projectname'] },
+      ],
+      order: [['updatedAt', 'asc']],
     });
+    res.status(200).json(result);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while fetching the user projects of the project.' });
+  }
 };
 
 /**
- * Returns the data that is relevant for the settings of a project.
- * Assumes: user is authenticated, user is project owner
+ * Returns the data that is relevant for the settings of a course.
+ * Assumes: user is authenticated, user is course owner
  */
-const getCourseSettings = async function (req, res) {
+const getCourseSettings = async (req, res) => {
   try {
     const course = await db.Course.findOne({
       where: { id: req.params.courseId },
@@ -288,16 +256,16 @@ const getCourseSettings = async function (req, res) {
     });
     res.status(200).json(course);
   } catch (err) {
-    console.log('Error while loading course settings: ', { error: err.message });
-    res.sendStatus(500);
+    console.log(err);
+    res.status(500).json({ message: 'Error while loading the course settings.' });
   }
 };
 
 /**
- * Function to update the settings of a course.
+ * Updates the settings of a course.
  * Requires: user is authenticated, user is course owner.
  */
-const putCourseSettings = async function (req, res) {
+const putCourseSettings = async (req, res) => {
   const error = validateCourse(req.body);
   if (error) return res.status(400).json({ message: error });
 
@@ -317,32 +285,30 @@ const putCourseSettings = async function (req, res) {
     const projects = await db.Project.findAll({ where: { id: { [Op.in]: projectIds } }, attributes: ['id'] });
     await course.setProjectSet(projects);
 
-    res.status(200).json({ msg: 'Course settings updated', projectIds: projects.map((project) => project.id) });
+    res.status(200).json({ message: 'Course settings updated.', projectIds: projects.map((project) => project.id) });
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ message: 'Context ID already in use.' });
     }
-    console.log('Error while updating course settings: ', { error: err.message });
+    console.log(err);
     res.status(500).json({ message: 'Error while updating the course settings.' });
   }
 };
 
 /**
  * Deletes a course.
- * Assumes: a valid projectId
- * Assumes: the user calling has the right to delete a project (e.g. is the owner)
+ * Assumes: a valid courseId
+ * Assumes: the user calling has the right to delete the course (e.g. is the owner)
  */
-const deleteCourse = function (req, res) {
-  db.Course.findByPk(req.params.courseId)
-    .then(function (prj) {
-      return prj.destroy();
-    })
-    .then(function () {
-      res.status(200).json({ msg: 'Course successfully deleted.' });
-    })
-    .catch(function (err) {
-      res.status(500).json({ msg: 'Error while trying to delete the course.' });
-    });
+const deleteCourse = async (req, res) => {
+  try {
+    const course = await db.Course.findByPk(req.params.courseId);
+    await course.destroy();
+    res.status(200).json({ message: 'Course successfully deleted.' });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while deleting the course.' });
+  }
 };
 
 module.exports = {

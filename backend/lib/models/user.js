@@ -4,11 +4,11 @@
  * The ORM model of a user.
  */
 
-const util = require('./../util.js');
-const operations = require('sequelize').Op;
+const { Op } = require('sequelize');
+const util = require('../util.js');
 
-module.exports = function (sequelize, DataTypes) {
-  var User = sequelize.define(
+module.exports = (sequelize, DataTypes) => {
+  const User = sequelize.define(
     'User',
     {
       username: {
@@ -26,14 +26,10 @@ module.exports = function (sequelize, DataTypes) {
       name: DataTypes.STRING,
       password: {
         type: DataTypes.STRING(2048),
-        set: function (aPassword) {
-          // Note: we can't use Sequelize validation here because we use a custom "setter" function. With those,
-          // validation doesn't work. Instead, we need to validate the length of password when handling the request.
-          // See also:  https://github.com/sequelize/sequelize/issues/2367
-
-          // sets the password when a new user instance is created; we don't store the password directly but hash it.
-          this.salt = util.getSalt(); // create a new salt
-          this.setDataValue('password', util.getEncryptedPassword(aPassword, this.salt)); // generate a hashed password together with salt
+        // stores a salted hash; no Sequelize validation with a custom setter, requests validate the length
+        set(aPassword) {
+          this.salt = util.getSalt();
+          this.setDataValue('password', util.getEncryptedPassword(aPassword, this.salt));
         },
       },
       salt: DataTypes.STRING(1024),
@@ -50,14 +46,14 @@ module.exports = function (sequelize, DataTypes) {
         },
         nonLtiUser: {
           where: {
-            role: { [operations.not]: 'ltiUser' },
+            role: { [Op.not]: 'ltiUser' },
           },
         },
       },
-    }
+    },
   );
 
-  User.associate = function (models) {
+  User.associate = (models) => {
     User.belongsToMany(models.Project, { as: 'ownerSet', through: 'ProjectsOwners' });
     User.belongsToMany(models.Project, { as: 'userSet', through: 'ProjectsUsers' });
     User.belongsToMany(models.Course, { as: 'courseOwnerSet', through: 'CourseOwners' });

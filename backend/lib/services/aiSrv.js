@@ -3,19 +3,39 @@
  * @author Samuel Truniger
  * @date 12.02.2024
  */
+
+'use strict';
+
 const { AzureOpenAI } = require('openai');
 const config = require('../config/config.js');
 const db = require('../models');
 
-// client initialization for the OpenAI API
-const apiKey = config.gpt.openaiAPIKey;
-const endpoint = config.gpt.endpoint;
-const deployment = config.gpt.deploymentId;
-const apiVersion = config.gpt.apiVersion;
-const client = new AzureOpenAI({ endpoint, apiKey, apiVersion, deployment });
+// AI requests per user and week
+const weeklyRequests = 100;
 
-// this function generates the prompt for a help request
-const generateHelpRequestPrompt = function (query, userCodeContent, projectFiles) {
+// columns of the usage stats CSV
+const usageStatsColumns = [
+  'id',
+  'promptTokens',
+  'completionTokens',
+  'totalTokens',
+  'tool',
+  'userId',
+  'courseId',
+  'projectId',
+  'createdAt',
+];
+
+// client of the Azure OpenAI API
+const client = new AzureOpenAI({
+  endpoint: config.gpt.endpoint,
+  apiKey: config.gpt.openaiAPIKey,
+  apiVersion: config.gpt.apiVersion,
+  deployment: config.gpt.deploymentId,
+});
+
+// prompt for a help request
+const generateHelpRequestPrompt = (query, userCodeContent, projectFiles) => {
   const sysPrompt = `You are an AI tutor who answers student questions about Java code in German, using a maximum of 3 sentences. 
   Do not greet the student or include any unnecessary text. Use informal language when addressing the student.
   
@@ -56,8 +76,8 @@ const generateHelpRequestPrompt = function (query, userCodeContent, projectFiles
   ];
 };
 
-// this function generates the prompt for a hint request
-const generateHintPrompt = function (projectFiles, userCodeContent, hintHistory) {
+// prompt for a hint
+const generateHintPrompt = (projectFiles, userCodeContent, hintHistory) => {
   const sysPrompt = `Your role is to analyze Java code and provide students with helpful, didactic hints. 
   Focus on guiding the student toward understanding without giving away the full solution. 
   Hints must encourage the student to think critically and discover the solution independently.
@@ -102,8 +122,8 @@ const generateHintPrompt = function (projectFiles, userCodeContent, hintHistory)
   ];
 };
 
-// this function generates the prompt for a compiler explanation request
-const generateCompilerExplanationPrompt = function (error, userCodeContent) {
+// prompt for a compiler error explanation
+const generateCompilerExplanationPrompt = (error, userCodeContent) => {
   const sysPrompt = `You are an AI tutor who explains Java compilation errors in German, using a maximum of 3 sentences.
   Use informal language when addressing the student. 
   Always mention in which class the error occurs. 
@@ -126,8 +146,8 @@ const generateCompilerExplanationPrompt = function (error, userCodeContent) {
   ];
 };
 
-// this function generates the prompt for a code explanation request
-const generateCodeExplanationPrompt = function (code, selectedCode) {
+// prompt for a code explanation
+const generateCodeExplanationPrompt = (code, selectedCode) => {
   const sysPrompt = `You are an AI assistant that explains Java code selected by the user in a maximum of 3 sentences.
   The explanation must be in German and use informal language.
   Do not make suggestions, give advice, or comment on code quality - just explain what the code does.
@@ -140,8 +160,8 @@ const generateCodeExplanationPrompt = function (code, selectedCode) {
   ];
 };
 
-// this function generates the prompt for a code review request
-const generateCodeReviewPrompt = function (staticFilesContent, filteredFiles) {
+// prompt for a code review
+const generateCodeReviewPrompt = (staticFilesContent, filteredFiles) => {
   const sysPrompt = `You are an AI Assistant tasked with reviewing Java code submitted in maximum 3 sentences. 
   The review must be in German and use informal language. 
   Focus on correctness, efficiency, and coding best practices, including clarity and style.
@@ -157,238 +177,149 @@ const generateCodeReviewPrompt = function (staticFilesContent, filteredFiles) {
   ];
 };
 
-// this service uses GPT to generate different responses based on the requested helper tool
-const generateResponse = async function (data) {
+/**
+ * Asks the model and stores the token usage (AIUsage)
+ * @param messages the prompt
+ * @param tool the AI tool, stored with the usage
+ * @param ids {userId, courseId, projectId} of the request
+ * @returns {Promise<string>} the answer of the model
+ */
+const generateResponse = async (messages, tool, { userId, courseId, projectId }) => {
   try {
-    const events = await client.chat.completions.create({ messages: data.msg });
-    const usage = events.usage;
+    const completion = await client.chat.completions.create({ messages });
+    const { usage } = completion;
 
-    // object which holds all data regarding the usage of the GPT based helper systems
-    const statsData = {
+    await db.AIUsage.create({
       promptTokens: usage.prompt_tokens,
       completionTokens: usage.completion_tokens,
       totalTokens: usage.total_tokens,
-      tool: data.tool,
-      userId: data.usrId,
-      projectId: data.prjId,
-      courseId: data.crsId,
-    };
+      tool,
+      userId,
+      projectId,
+      courseId,
+    });
 
-    // save the usage to the database
-    await db.AIUsage.create(statsData);
-
-    // returns the response from GPT
-    return events.choices[0].message.content;
+    return completion.choices[0].message.content;
   } catch (err) {
-    throw new Error(`Error in generateResponse: ${err.message}`);
+    throw new Error(`Error in generateResponse: ${err.message}`, { cause: err });
   }
 };
 
-// this function is used when a student asks for help in the IDE
-const askForHelp = async function (data) {
-  const { query, userCodeContent, projectFiles, userId, courseId, projectId } = data;
-
-  const messages = generateHelpRequestPrompt(query, userCodeContent, projectFiles);
-
-  const requestdata = {
-    msg: messages,
-    usrId: userId,
-    crsId: courseId,
-    prjId: projectId,
-    tool: 'helpRequest',
-  };
-
-  return await generateResponse(requestdata);
-};
-
-// this function is used when a student asks for a hint in the IDE
-const askForHint = async function (data) {
-  const { userCodeContent, projectFiles, hintHistory, userId, courseId, projectId } = data;
-
-  const messages = generateHintPrompt(projectFiles, userCodeContent, hintHistory);
-
-  const requestdata = {
-    msg: messages,
-    usrId: userId,
-    crsId: courseId,
-    prjId: projectId,
-    tool: 'hints',
-  };
-
-  return await generateResponse(requestdata);
-};
-
-// this function is used when a compiler explanation should be explained
-const askForCompilerExplanation = async function (data) {
-  const { userCodeContent, error, userId, courseId, projectId } = data;
-
-  const messages = generateCompilerExplanationPrompt(error, userCodeContent);
-
-  const requestdata = {
-    msg: messages,
-    usrId: userId,
-    crsId: courseId,
-    prjId: projectId,
-    tool: 'compErrExp',
-  };
-
-  return await generateResponse(requestdata);
-};
-
-// this function is used when a code explanation should be generated
-const askForCodeExplanation = async function (data) {
-  const { code, selectedCode, userId, courseId, projectId } = data;
-
-  const messages = generateCodeExplanationPrompt(code, selectedCode);
-
-  const requestdata = {
-    msg: messages,
-    usrId: userId,
-    crsId: courseId,
-    prjId: projectId,
-    tool: 'codeExp',
-  };
-
-  return await generateResponse(requestdata);
-};
-
-// this function is used when a code review should be generated
-const askForCodeReview = async function (data) {
-  const { staticFilesContent, filteredFiles, userId, courseId, projectId } = data;
-
-  const messages = generateCodeReviewPrompt(staticFilesContent, filteredFiles);
-
-  const requestdata = {
-    msg: messages,
-    usrId: userId,
-    crsId: courseId,
-    prjId: projectId,
-    tool: 'codeReview',
-  };
-
-  return await generateResponse(requestdata);
-};
-
-// function which returns the usage stats of the AI helper tools in CSV format
-const getUsageStats = async function () {
-  const stats = await db.AIUsage.findAll({
-    attributes: [
-      'id',
-      'promptTokens',
-      'completionTokens',
-      'totalTokens',
-      'tool',
-      'userId',
-      'courseId',
-      'projectId',
-      'createdAt',
-    ],
-    // return plain json objects
-    raw: true,
+// answer to a question of a student in the IDE
+const askForHelp = async ({ query, userCodeContent, projectFiles, userId, courseId, projectId }) =>
+  generateResponse(generateHelpRequestPrompt(query, userCodeContent, projectFiles), 'helpRequest', {
+    userId,
+    courseId,
+    projectId,
   });
 
-  if (!stats) {
-    throw new Error('No usage stats found!');
-  }
-
-  // take the keys of the first object as headers
-  const jsonKeys = Object.keys(stats[0]);
-
-  // seperate headers by ","
-  const headerRow = jsonKeys.join(',');
-  const rowData = stats.map((item) => {
-    return jsonKeys.map((key) => item[key]).join(',');
+// hint for the code of a student in the IDE
+const askForHint = async ({ userCodeContent, projectFiles, hintHistory, userId, courseId, projectId }) =>
+  generateResponse(generateHintPrompt(projectFiles, userCodeContent, hintHistory), 'hints', {
+    userId,
+    courseId,
+    projectId,
   });
 
-  const csvStats = `${headerRow}\n${rowData.join('\n')}`;
+// explanation of a compiler error
+const askForCompilerExplanation = async ({ userCodeContent, error, userId, courseId, projectId }) =>
+  generateResponse(generateCompilerExplanationPrompt(error, userCodeContent), 'compErrExp', {
+    userId,
+    courseId,
+    projectId,
+  });
 
-  return csvStats;
+// explanation of the code selected by a student
+const askForCodeExplanation = async ({ code, selectedCode, userId, courseId, projectId }) =>
+  generateResponse(generateCodeExplanationPrompt(code, selectedCode), 'codeExp', { userId, courseId, projectId });
+
+// review of a submission
+const askForCodeReview = async ({ staticFilesContent, filteredFiles, userId, courseId, projectId }) =>
+  generateResponse(generateCodeReviewPrompt(staticFilesContent, filteredFiles), 'codeReview', {
+    userId,
+    courseId,
+    projectId,
+  });
+
+/**
+ * CSV value, quoted if it contains a comma, a quote or a line break; '' for null
+ * @param value
+ * @returns {string}
+ */
+const toCsvValue = (value) => {
+  const text = value == null ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
-// helper function to get the current week number
-const getWeekNumber = function (date) {
-  const currentDate = new Date(date.getTime());
-  currentDate.setDate(currentDate.getDate() + 4 - (currentDate.getDay() || 7));
-  const yearStart = new Date(currentDate.getFullYear(), 0, 1);
-  const weekNumber = Math.ceil(((currentDate - yearStart) / 86400000 + 1) / 7);
-  return weekNumber;
+/**
+ * Returns the usage stats of the AI tools as CSV with a header row (only the header without stats)
+ * @returns {Promise<string>}
+ */
+const getUsageStats = async () => {
+  const stats = await db.AIUsage.findAll({ attributes: usageStatsColumns, raw: true });
+  const rows = stats.map((item) => usageStatsColumns.map((key) => toCsvValue(item[key])).join(','));
+  return [usageStatsColumns.join(','), ...rows].join('\n');
 };
 
-/*
- * Function to get the remaining requests for a user.
+/**
+ * ISO year and week of a date as one number, e.g. 202649
+ * @param {Date} date
+ * @returns {number}
+ */
+const getWeekKey = (date) => {
+  const thursday = new Date(date.getTime());
+  thursday.setDate(thursday.getDate() + 4 - (thursday.getDay() || 7));
+  const yearStart = new Date(thursday.getFullYear(), 0, 1);
+  const week = Math.ceil(((thursday - yearStart) / 86400000 + 1) / 7);
+  return thursday.getFullYear() * 100 + week;
+};
+
+/**
+ * Returns the request limit of a user for the current week, created or reset to weeklyRequests in a new week
  * @param userId
+ * @returns {Promise<Model>}
  */
-const getRemainingRequests = async function (userId) {
-  const today = new Date();
-  const numRequests = 100; // number of requests per week
-  const weekNumber = getWeekNumber(today);
-
-  // get the number of requests for the current week
-  let userLimit = await db.APIRequestLimit.findOne({
-    where: { userId: userId },
-  });
+const getWeeklyLimit = async (userId) => {
+  // stored in the column weekNumber
+  const weekNumber = getWeekKey(new Date());
+  const userLimit = await db.APIRequestLimit.findOne({ where: { userId } });
 
   if (!userLimit) {
-    // if no limit is set for the user, create a new one
-    userLimit = await db.APIRequestLimit.create({
-      userId: userId,
-      availableRequests: numRequests,
-      weekNumber: weekNumber,
-    });
-  } else if (userLimit.weekNumber !== weekNumber) {
-    // Reset for new week if needed
-    await userLimit.update({
-      availableRequests: numRequests,
-      weekNumber: weekNumber,
-    });
-    userLimit.availableRequests = numRequests;
+    return db.APIRequestLimit.create({ userId, availableRequests: weeklyRequests, weekNumber });
   }
-  return { remainingReq: userLimit.availableRequests };
-};
 
-/*
- * Function to check the request limit for a user.
- * This function is called every time a user makes a request to the API
- * to access and AI service from the middleware.
- * @param usrId
- */
-const checkUserReqLimit = async function (usrId) {
-  const today = new Date();
-  const weekNumber = getWeekNumber(today);
-  const numRequests = 100;
-
-  const userLimit = await db.APIRequestLimit.findOne({
-    where: { userId: usrId },
-  });
-
-  // the following conditions check how to handle the request limit
-  if (!userLimit) {
-    // if no limit is set for the user, create a new one
-    await db.APIRequestLimit.create({
-      userId: usrId,
-      availableRequests: numRequests,
-      weekNumber: weekNumber,
-    });
-  } else if (userLimit.availableRequests > 0 && userLimit.weekNumber === weekNumber) {
-    // if the user has requests left and is in the same week, decrement the available requests
-    await userLimit.update({
-      availableRequests: userLimit.availableRequests - 1,
-    });
-  } else if (userLimit.weekNumber !== weekNumber) {
-    // if the user is in a new week, reset the available requests
-    await userLimit.update({
-      availableRequests: numRequests,
-      weekNumber: weekNumber,
-    });
-    userLimit.availableRequests = numRequests;
-  } else if (userLimit.availableRequests <= 0) {
-    // if the user has no requests left, return an object indicating that the limit is exceeded
-    return { limitExceeded: true };
+  const isNewWeek = userLimit.weekNumber !== weekNumber;
+  if (isNewWeek) {
+    await userLimit.update({ availableRequests: weeklyRequests, weekNumber });
   }
   return userLimit;
 };
 
-// export the service functions
+/**
+ * Returns the remaining AI requests of a user in the current week
+ * @param userId
+ * @returns {Promise<{remainingReq: number}>}
+ */
+const getRemainingRequests = async (userId) => {
+  const userLimit = await getWeeklyLimit(userId);
+  return { remainingReq: userLimit.availableRequests };
+};
+
+/**
+ * Counts an AI request against the weekly limit of a user (called before each AI request)
+ * @param userId
+ * @returns {Promise<{limitExceeded: boolean}>}
+ */
+const checkUserReqLimit = async (userId) => {
+  const userLimit = await getWeeklyLimit(userId);
+
+  const hasRequestsLeft = userLimit.availableRequests > 0;
+  if (hasRequestsLeft) {
+    await userLimit.decrement('availableRequests');
+  }
+  return { limitExceeded: !hasRequestsLeft };
+};
+
 module.exports = {
   askForHelp,
   askForHint,

@@ -1,3 +1,5 @@
+'use strict';
+
 /**
  * Created by Samuel Truniger.
  *
@@ -25,8 +27,9 @@ fs.mkdirSync(path.join(config.root, config.envFolder, 'images/projects'), { recu
 /**
  * Stores one uploaded image and returns its result for the client
  */
-const saveImage = async function (file, filename, mimeType, userId) {
-  if (imageTypes[path.extname(filename).toLowerCase()] !== mimeType) {
+const saveImage = async (file, filename, mimeType, userId) => {
+  const isAllowedType = imageTypes[path.extname(filename).toLowerCase()] === mimeType;
+  if (!isAllowedType) {
     file.resume();
     return { file: filename, type: 'fileFormat' };
   }
@@ -51,12 +54,12 @@ const saveImage = async function (file, filename, mimeType, userId) {
 };
 
 /**
- * Upload images to image store (images/projects)
+ * Uploads images to the image store (images/projects)
  *
  * @param req
  * @param res
  */
-const uploadImages = function (req, res) {
+const uploadImages = (req, res) => {
   let bb;
   try {
     bb = busboy({ headers: req.headers, limits: { fileSize: maxFileSize } });
@@ -67,7 +70,10 @@ const uploadImages = function (req, res) {
   const filePromises = [];
 
   bb.on('file', (name, file, { filename, mimeType }) => {
-    filePromises.push(saveImage(file, filename, mimeType, req.user.id));
+    const filePromise = saveImage(file, filename, mimeType, req.user.id);
+    // Handled on close
+    filePromise.catch(() => {});
+    filePromises.push(filePromise);
   });
 
   bb.on('close', async () => {
@@ -75,13 +81,13 @@ const uploadImages = function (req, res) {
       const imgResults = await Promise.all(filePromises);
       res.status(200).json({ imgResults });
     } catch (err) {
-      console.error(err);
+      console.log(err);
       res.status(500).json({ message: 'Error while uploading the image.' });
     }
   });
 
   bb.on('error', (err) => {
-    console.error(err);
+    console.log(err);
     if (!res.headersSent) res.status(400).json({ message: 'Invalid upload.' });
   });
 
@@ -89,5 +95,5 @@ const uploadImages = function (req, res) {
 };
 
 module.exports = {
-  uploadImages: uploadImages,
+  uploadImages,
 };

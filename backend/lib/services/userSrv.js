@@ -11,53 +11,33 @@
 const db = require('../models');
 
 /**
- * Returns a promise that resolves to the user
- * with the given username (might be null if no entry of with that username exists).
- * @param username for which username the user should be returned
- * @param attributes the attributes of that user that should be returned
- * @returns {*|Object|Mixed} promise resolving to a user
+ * Returns the user with the given username, null if there's none.
+ * @param username
+ * @param attributes the attributes of the user to load
+ * @returns {Promise<Model|null>}
  */
-const getUser = function (username, attributes = ['id', 'username', 'role', 'email']) {
-  return db.User.findOne({
-    where: { username: username },
-    attributes: attributes,
-  });
-};
+const getUser = async (username, attributes = ['id', 'username', 'role', 'email']) =>
+  db.User.findOne({ where: { username }, attributes });
 
 /**
- * Returns a promise that resolves to the user with the given id.
- * @param userId
- * @param attributes
- * @returns {Promise<Model | null> | Promise<Model>}
+ * Sets the password and email of an LTI user, without checking the current password.
+ * @param username
+ * @param password the new password
+ * @param email
+ * @returns {Promise<Model|null>} the user, null if there's none
  */
-const getUserById = function (userId, attributes = ['id', 'username', 'name', 'role', 'email']) {
-  return db.User.findByPk(userId, {
-    attributes: attributes,
-  });
-};
-
-/**
- * Updates the password of a lti user. In contrast to normal users password update does this method not check
- * for current password.
- * Assumes: user
- */
-const updateLtiUsers = function (username, new_pw, email) {
-  // find and change users password
-  return db.User.findOne({ where: { username: username }, attributes: ['id', 'password'] }).then(function (usr) {
-    if (usr !== null) {
-      usr.password = new_pw;
-      usr.email = email;
-      return usr.save().then(function () {
-        return usr;
-      });
-    } else {
-      return null;
-    }
-  });
+const updateLtiUsers = async (username, password, email) => {
+  const user = await db.User.findOne({ where: { username }, attributes: ['id', 'password'] });
+  if (user === null) {
+    return null;
+  }
+  user.password = password;
+  user.email = email;
+  await user.save();
+  return user;
 };
 
 module.exports = {
   getUser,
-  getUserById,
   updateLtiUsers,
 };

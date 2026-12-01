@@ -1,18 +1,18 @@
 /**
  * Created by samutru.
  *
- * The ORM model for a image.
+ * The ORM model for an image.
  */
 
-module.exports = function (sequelize, DataTypes) {
-  var Image = sequelize.define("Image", {
+module.exports = (sequelize, DataTypes) => {
+  const Image = sequelize.define('Image', {
     imgName: DataTypes.STRING,
-    path: DataTypes.STRING
+    path: DataTypes.STRING,
   });
 
-  Image.associate = function (models) {
+  Image.associate = (models) => {
     Image.belongsTo(models.User, {
-      onDelete: "CASCADE"
+      onDelete: 'CASCADE',
     });
   };
 

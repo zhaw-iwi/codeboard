@@ -4,28 +4,29 @@
  * @author Janick Michot
  */
 
-module.exports = function (sequelize, DataTypes) {
-  let chatLine = sequelize.define('ChatLine', {
-    // each message has a type
+module.exports = (sequelize, DataTypes) => {
+  const ChatLine = sequelize.define('ChatLine', {
+    // type of the line, e.g. text, hint
     type: {
       type: DataTypes.STRING,
       defaultValue: 'text',
     },
 
-    // chatLines message body (the message may contain html)
+    // the message, may contain html
     message: DataTypes.TEXT('long'),
   });
 
-  chatLine.associate = function (models) {
-    chatLine.belongsTo(models.Project, {
+  ChatLine.associate = (models) => {
+    ChatLine.belongsTo(models.Project, {
       as: 'project',
       foreignKeyConstraint: true,
       foreignKey: 'ProjectId',
       onDelete: 'CASCADE',
     });
-    chatLine.belongsTo(models.User, { as: 'user', constraints: false }); // Note: disable the default constraints of belongsTo because a request might be by an anonymous user
-    chatLine.belongsTo(models.User, { as: 'author', constraints: false }); // Note: disable the default constraints of belongsTo because a request might be by an anonymous user
-    chatLine.belongsTo(models.HelpRequest, {
+    // no constraints: the user might be anonymous
+    ChatLine.belongsTo(models.User, { as: 'user', constraints: false });
+    ChatLine.belongsTo(models.User, { as: 'author', constraints: false });
+    ChatLine.belongsTo(models.HelpRequest, {
       as: 'subject',
       foreignKey: 'subjectId',
       constraints: false,
@@ -33,5 +34,5 @@ module.exports = function (sequelize, DataTypes) {
     });
   };
 
-  return chatLine;
+  return ChatLine;
 };

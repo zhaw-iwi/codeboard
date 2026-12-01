@@ -4,21 +4,15 @@
  * The ORM model for templates of projects.
  */
 
+module.exports = (sequelize, DataTypes) => {
+  const TemplateProject = sequelize.define('TemplateProject', {
+    // the programming language
+    language: DataTypes.STRING,
+  });
 
-module.exports = function(sequelize, DataTypes) {
+  TemplateProject.associate = (models) => {
+    TemplateProject.hasMany(models.TemplateFile, { as: 'fileSet' });
+  };
 
-  var templateProject = sequelize.define(
-    'TemplateProject',
-    {
-      // the programming language
-      language: DataTypes.STRING
-    }
-  );
-
-    templateProject.associate = function(models) {
-      templateProject.hasMany(models.TemplateFile, {as: 'fileSet'});
-    };
-
-
-  return templateProject;
+  return TemplateProject;
 };

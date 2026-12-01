@@ -2,15 +2,10 @@
  * Created by haches on 7/7/14.
  *
  * The ORM model of project.
- *
- * todo
- *  Project.hasMany(models.HelpRequest, {as: 'helpRequestSet', foreignKey: 'projectId'});
- *  Project.hasMany(models.Submission, {as: 'SubmissionSet', foreignKey: 'projectId'});
- *  Project.hasMany(models.UserProject, {as: 'UserProjectSet', foreignKey: 'projectId'});
  */
 
-module.exports = function (sequelize, DataTypes) {
-  var Project = sequelize.define('Project', {
+module.exports = (sequelize, DataTypes) => {
+  const Project = sequelize.define('Project', {
     // the name of the project
     projectname: DataTypes.STRING,
 
@@ -35,10 +30,10 @@ module.exports = function (sequelize, DataTypes) {
     // is the availability of the project restricted to a certain time frame
     isTimeRestricted: { type: DataTypes.BOOLEAN, defaultValue: false },
 
-    // the start time when a timely restricted project becomes available
+    // the start of the time frame (column name with typo)
     timeRestricitonStart: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
 
-    // the end time after which a timely restricted project is available
+    // the end of the time frame
     timeRestrictionEnd: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
 
     // is the access to the project via LTI allowed
@@ -51,7 +46,7 @@ module.exports = function (sequelize, DataTypes) {
     ltiSecret: { type: DataTypes.STRING, defaultValue: '' },
   });
 
-  Project.associate = function (models) {
+  Project.associate = (models) => {
     // users and owners
     Project.belongsToMany(models.User, { as: 'ownerSet', through: 'ProjectsOwners' });
     Project.belongsToMany(models.User, { as: 'userSet', through: 'ProjectsUsers' });
@@ -60,7 +55,7 @@ module.exports = function (sequelize, DataTypes) {
     Project.belongsToMany(models.Course, { as: 'courseSet', through: 'CourseProjects' });
     Project.hasMany(models.File, { as: 'fileSet' });
 
-    // for easier access to the task files we define them separately
+    // single task files
     Project.hasOne(models.File, { as: 'configFile', foreignKey: 'ProjectId' });
     Project.hasOne(models.File, { as: 'projectDescription', foreignKey: 'ProjectId' });
     Project.hasOne(models.File, { as: 'sampleSolution', foreignKey: 'ProjectId' });

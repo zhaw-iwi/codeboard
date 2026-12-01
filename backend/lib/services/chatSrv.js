@@ -4,20 +4,21 @@
  * @date 27.12.2019
  */
 
-const Sequelize = require('sequelize');
-const Op = Sequelize.Op;
+'use strict';
+
 const { ChatLine, User, HelpRequest, Course, Project } = require('../models');
 const userSrv = require('../services/userSrv.js');
 const mailSrv = require('../services/mailSrv.js');
+const config = require('../config/config.js');
 
 /**
- * Return chatline with user and author included
+ * Returns a chat line with user, author, subject (help request) and project
  *
  * @param chatLineId
- * @returns {void|Query|Promise<Model | null>|Promise<Model>}
+ * @returns {Promise<Model|null>}
  */
-const getChatLine = function (chatLineId) {
-  return ChatLine.findOne({
+const getChatLine = async (chatLineId) =>
+  ChatLine.findOne({
     where: { id: chatLineId },
     include: [
       { model: User, as: 'user', attributes: ['username', 'name', 'email', 'emailPublic'] },
@@ -32,37 +33,31 @@ const getChatLine = function (chatLineId) {
       { model: Project, as: 'project', attributes: ['projectname'] },
     ],
   });
-};
 
 /**
- * Return all chatlines of type hint or hintChatbot for a specific user and project
+ * Returns the hints (types hint and hintChatbot) of a user for a project as a JSON string {cardHeader: cardBody}
  *
  * @param userId
  * @param projectId
- * @returns {Promise<*>}
+ * @returns {Promise<string>}
  */
-const getHintChatLinesForProject = async function (userId, projectId) {
-  var hintContent = {};
+const getHintChatLinesForProject = async (userId, projectId) => {
   const hints = await ChatLine.findAll({
-    where: {
-      userId: userId,
-      ProjectId: projectId,
-      [Op.or]: [{ type: 'hintChatbot' }, { type: 'hint' }],
-    },
+    where: { userId, ProjectId: projectId, type: ['hint', 'hintChatbot'] },
+    attributes: ['message'],
   });
 
-  if (hints.length === 0) {
-    return hintContent;
-  }
-
+  const hintContent = {};
   for (const hint of hints) {
-    const { cardHeader, cardBody } = JSON.parse(hint.message) || {};
-    if (cardHeader && cardBody) {
-      hintContent[cardHeader] = cardBody;
+    try {
+      const { cardHeader, cardBody } = JSON.parse(hint.message) ?? {};
+      if (cardHeader && cardBody) {
+        hintContent[cardHeader] = cardBody;
+      }
+    } catch {
+      // skip messages that aren't JSON
     }
   }
-
-  // return the hint history as an string
   return JSON.stringify(hintContent, null, 2);
 };
 
@@ -75,7 +70,7 @@ const getHintChatLinesForProject = async function (userId, projectId) {
  * @param tips Help.tips of codeboard.json
  * @returns {Promise<number[]>}
  */
-const getSentTipIndexes = async function (userId, projectId, tips) {
+const getSentTipIndexes = async (userId, projectId, tips) => {
   const hints = await ChatLine.findAll({
     where: { userId, ProjectId: projectId, type: 'hint' },
     attributes: ['message'],
@@ -96,116 +91,101 @@ const getSentTipIndexes = async function (userId, projectId, tips) {
  * @param projectId
  * @returns {Promise<number>}
  */
-const countHintChatLines = function (userId, projectId) {
-  return ChatLine.count({ where: { userId, ProjectId: projectId, type: ['hint', 'hintChatbot'] } });
-};
+const countHintChatLines = async (userId, projectId) =>
+  ChatLine.count({ where: { userId, ProjectId: projectId, type: ['hint', 'hintChatbot'] } });
 
 /**
- * Returns all chatlines for user and project
+ * Returns all chat lines of a user for a project, [] for an unknown user
  *
  * @param username
  * @param projectId
+ * @returns {Promise<Model[]>}
  */
-const getChatLines = function (username, projectId) {
-  return userSrv.getUser(username).then(function (projectUser) {
-    return ChatLine.findAll({
-      where: {
-        userId: projectUser.id,
-        projectId: projectId,
-      },
-      include: [
-        { model: User, as: 'user', attributes: ['username', 'name'] },
-        { model: User, as: 'author', attributes: ['username', 'name'] },
-        { model: HelpRequest, as: 'subject', attributes: ['status'] },
-      ],
-    });
+const getChatLines = async (username, projectId) => {
+  const projectUser = await userSrv.getUser(username);
+  if (!projectUser) return [];
+
+  return ChatLine.findAll({
+    where: { userId: projectUser.id, ProjectId: projectId },
+    include: [
+      { model: User, as: 'user', attributes: ['username', 'name'] },
+      { model: User, as: 'author', attributes: ['username', 'name'] },
+      { model: HelpRequest, as: 'subject', attributes: ['status'] },
+    ],
   });
 };
 
 /**
- * Creates a new chatline
- *
- * @param user
- * @param projectId
- * @param options obj{author, message, messageType, helpRequestId}
- * @returns {*}
+ * Mails about a new chat line, fire-and-forget: errors are logged
+ * - answer by a teacher (author isn't the user, not the AI avatar): mail to the student
+ * - help request by the student (author is the user, not helpChatbot): mail to the teachers
+ * @param chatLine chat line from getChatLine
  */
-const addChatLine = function (user, projectId, options = {}) {
-  // create promises
-  let getAuthor = userSrv.getUser(options.author);
-  let projectUser = userSrv.getUser(user);
-  let aChatLine;
+const sendChatLineMail = (chatLine) => {
+  try {
+    const userName = chatLine.user.name || chatLine.user.username;
+    const isByUser = chatLine.authorId === chatLine.userId;
+    const isTeacherAnswer = !isByUser && chatLine.author.username !== config.avatarSettings.name;
+    const isHelpRequest = isByUser && chatLine.type !== 'helpChatbot';
 
-  // create chatLine after author und projectUser are loaded
-  return Promise.all([getAuthor, projectUser])
-    .then(function ([author, projectUser]) {
-      // todo was passiert wenn kein author?
-
-      // create chatline
-      let chatLine = ChatLine.build({
-        userId: projectUser.id,
-        ProjectId: projectId,
-        authorId: author.id,
-        type: options.messageType,
-        message: options.message,
-      });
-
-      // set subject (helprequest)
-      if (options.helpRequestId && options.helpRequestId > 0) {
-        chatLine.setSubject(options.helpRequestId, { save: false });
-      }
-
-      // return new chatLine
-      return chatLine.save();
-    })
-    .then(function (chatLine) {
-      // reload chatline to get subject
-      return getChatLine(chatLine.id).then(function (chatLine) {
-        aChatLine = chatLine;
-
-        // When authorId is not equal to userId the we assume that the teacher has sent an answer.
-        // In this case we send a mail to the student with the information that a reply has been received
-        // exception: the !Roby check ensures that no mail is sent to the student if the answer is generated by the llm
-        if (aChatLine.authorId !== aChatLine.userId && chatLine.author.username !== 'Roby') {
-          mailSrv
-            .sendTeacherAddedAnswerMail(
-              chatLine.user.emailPublic ? chatLine.user.emailPublic : chatLine.user.email,
-              chatLine.user.name ? chatLine.user.name : chatLine.user.username,
-              chatLine.project.projectname,
-            )
-            .then(() => aChatLine)
-            .catch((err) => {
-              console.log('Error sending answer mail:', err);
-              return aChatLine;
-            });
-        }
-        // otherwise we send an email to the teacher with the information about the new help requests
-        // exception: if the type is helpChatbot, we do not send a mail because the answer
-        // is generated by the llm
-        else if (aChatLine.authorId === aChatLine.userId && chatLine.type !== 'helpChatbot') {
-          mailSrv
-            .sendStudentRequestsHelpMail(
-              chatLine.user.name ? chatLine.user.name : chatLine.user.username,
-              chatLine.project.projectname,
-              chatLine.subject.course ? chatLine.subject.course.coursename : false,
-              JSON.parse(chatLine.message).cardReference,
-            )
-            .then(() => aChatLine)
-            .catch((err) => {
-              console.log('Error sending help request mail:', err);
-              return aChatLine;
-            });
-        }
-
-        return aChatLine;
-      });
-    })
-    .catch(function (err) {
-      console.log(err);
-    });
+    if (isTeacherAnswer) {
+      mailSrv
+        .sendTeacherAddedAnswerMail(
+          chatLine.user.emailPublic || chatLine.user.email,
+          userName,
+          chatLine.project.projectname,
+        )
+        .catch((err) => console.log('Error sending answer mail:', err));
+    } else if (isHelpRequest) {
+      mailSrv
+        .sendStudentRequestsHelpMail(
+          userName,
+          chatLine.project.projectname,
+          chatLine.subject.course ? chatLine.subject.course.coursename : false,
+          JSON.parse(chatLine.message).cardReference,
+        )
+        .catch((err) => console.log('Error sending help request mail:', err));
+    }
+  } catch (err) {
+    console.log('Error preparing the chat line mail:', err);
+  }
 };
 
-// export the service functions
+/**
+ * Creates a new chat line and sends the mails about it
+ *
+ * @param user username of the user the chat line belongs to
+ * @param projectId
+ * @param options obj{author, message, messageType, helpRequestId}; author is a username
+ * @returns {Promise<Model>} the stored chat line from getChatLine
+ */
+const addChatLine = async (user, projectId, options = {}) => {
+  const [author, projectUser] = await Promise.all([userSrv.getUser(options.author), userSrv.getUser(user)]);
+  if (!author || !projectUser) {
+    throw new Error('Unknown user or author of the chat line.');
+  }
+
+  const newChatLine = ChatLine.build({
+    userId: projectUser.id,
+    ProjectId: projectId,
+    authorId: author.id,
+    type: options.messageType,
+    message: options.message,
+  });
+
+  // subject (help request)
+  if (options.helpRequestId > 0) {
+    await newChatLine.setSubject(options.helpRequestId, { save: false });
+  }
+
+  const savedChatLine = await newChatLine.save();
+
+  // reload with subject
+  const chatLine = await getChatLine(savedChatLine.id);
+  sendChatLineMail(chatLine);
+  return chatLine;
+};
+
 module.exports = {
   getChatLine,
   getHintChatLinesForProject,

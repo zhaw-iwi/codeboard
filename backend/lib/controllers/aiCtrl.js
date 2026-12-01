@@ -25,13 +25,13 @@ const trimmed = (value) => (typeof value === 'string' ? value.trim() : '');
  * Sends the error and returns null if a check fails.
  * @param actions IDE actions that must not be hidden for the user
  */
-const checkProject = async function (req, res, actions) {
+const checkProject = async (req, res, actions) => {
   const projectId = req.params.projectId;
   const courseId = req.body.courseId ?? null;
 
   const isValidCourse = await courseSrv.isCourseOfProject(courseId, projectId);
   if (!isValidCourse) {
-    res.status(400).json({ msg: 'The project is not part of the course.' });
+    res.status(400).json({ message: 'The project is not part of the course.' });
     return null;
   }
 
@@ -39,7 +39,7 @@ const checkProject = async function (req, res, actions) {
   for (const action of actions) {
     const isHidden = await projectSrv.isActionHidden(projectId, projectConfig, courseId, action);
     if (isHidden) {
-      res.status(403).json({ msg: 'This AI tool is disabled for the project.' });
+      res.status(403).json({ message: 'This AI tool is disabled for the project.' });
       return null;
     }
   }
@@ -50,10 +50,10 @@ const checkProject = async function (req, res, actions) {
 /**
  * Counts the request against the weekly limit. Sends 429 and returns false if the limit is reached.
  */
-const useRequest = async function (ctx, res) {
+const useRequest = async (ctx, res) => {
   const limit = await aiSrv.checkUserReqLimit(ctx.userId);
   if (limit?.limitExceeded) {
-    res.status(429).json({ msg: 'The weekly limit of AI requests is reached.', limitExceeded: true });
+    res.status(429).json({ message: 'The weekly limit of AI requests is reached.', limitExceeded: true });
     return false;
   }
   return true;
@@ -63,21 +63,14 @@ const remainingRequests = async (userId) => (await aiSrv.getRemainingRequests(us
 
 const userCode = (ctx) => projectSrv.getAllChangeableUserFiles(ctx.userId, ctx.courseId, ctx.projectId);
 
-const addRobyLine = async function (ctx, messageType, message) {
-  const chatLine = await chatSrv.addChatLine(ctx.username, ctx.projectId, {
-    author: config.avatarSettings.name,
-    messageType,
-    message,
-  });
-  if (!chatLine) throw new Error('The chat line could not be stored.');
-  return chatLine;
-};
+const addRobyLine = (ctx, messageType, message) =>
+  chatSrv.addChatLine(ctx.username, ctx.projectId, { author: config.avatarSettings.name, messageType, message });
 
 // Question of the student to the AI; the question and the answer are stored as chat lines
-const getHelp = async function (req, res) {
+const getHelp = async (req, res) => {
   const question = trimmed(req.body.question);
   if (!question || question.length > maxQuestionLength) {
-    return res.status(400).json({ msg: `The question must have 1 to ${maxQuestionLength} characters.` });
+    return res.status(400).json({ message: `The question must have 1 to ${maxQuestionLength} characters.` });
   }
 
   try {
@@ -107,7 +100,6 @@ const getHelp = async function (req, res) {
         cardReference: reference,
       }),
     });
-    if (!questionLine) throw new Error('The question could not be stored.');
     const answerLine = await addRobyLine(
       ctx,
       'helpChatbotAnswer',
@@ -116,13 +108,13 @@ const getHelp = async function (req, res) {
 
     res.status(200).json({ lines: [questionLine, answerLine], remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log('Error during ai help request: ', { error: err.message });
-    res.status(500).json({ msg: 'An error occurred while fetching the help using AI.' });
+    console.log(err);
+    res.status(500).json({ message: 'An error occurred while fetching the help using AI.' });
   }
 };
 
 // Tip of the AI for the current code; counts towards Help.tipLimit (default 5) like the tips of codeboard.json
-const getRelevantHint = async function (req, res) {
+const getRelevantHint = async (req, res) => {
   try {
     const ctx = await checkProject(req, res, ['tips', 'ai-hints']);
     if (!ctx) return;
@@ -130,7 +122,7 @@ const getRelevantHint = async function (req, res) {
     const tipLimit = ctx.projectConfig.Help?.tipLimit || 5;
     const sentTips = await chatSrv.countHintChatLines(ctx.userId, ctx.projectId);
     if (sentTips >= tipLimit) {
-      return res.status(409).json({ msg: 'All tips have been sent.' });
+      return res.status(409).json({ message: 'All tips have been sent.' });
     }
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
@@ -163,15 +155,15 @@ const getRelevantHint = async function (req, res) {
 
     res.status(200).json({ line, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log('Error during ai hint selection: ', { error: err.message });
-    res.status(500).json({ msg: 'An error occurred while fetching the relevant hint using AI.' });
+    console.log(err);
+    res.status(500).json({ message: 'An error occurred while fetching the relevant hint using AI.' });
   }
 };
 
 // Explanation of a compiler output; not stored
-const getCompilerExplanation = async function (req, res) {
+const getCompilerExplanation = async (req, res) => {
   const output = trimmed(req.body.output).slice(0, maxCompilerOutputLength);
-  if (!output) return res.status(400).json({ msg: 'No compiler output.' });
+  if (!output) return res.status(400).json({ message: 'No compiler output.' });
 
   try {
     const ctx = await checkProject(req, res, ['compiler', 'ai-compiler']);
@@ -189,18 +181,16 @@ const getCompilerExplanation = async function (req, res) {
 
     res.status(200).json({ answer, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log('Error during ai compiler explanation: ', { error: err.message });
-    res
-      .status(500)
-      .json({ msg: 'An error occurred while fetching the explanation for the compiler-messages using AI.' });
+    console.log(err);
+    res.status(500).json({ message: 'An error occurred while explaining the compiler output using AI.' });
   }
 };
 
 // Explanation of the selected code with the saved version as context; not stored
-const getCodeExplanation = async function (req, res) {
+const getCodeExplanation = async (req, res) => {
   const selection = trimmed(req.body.selection);
   if (!selection || selection.length > maxSelectionLength) {
-    return res.status(400).json({ msg: `The selected code must have 1 to ${maxSelectionLength} characters.` });
+    return res.status(400).json({ message: `The selected code must have 1 to ${maxSelectionLength} characters.` });
   }
 
   try {
@@ -219,24 +209,22 @@ const getCodeExplanation = async function (req, res) {
 
     res.status(200).json({ answer, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log('Error during ai code explanation: ', { error: err.message });
-    res.status(500).json({ msg: 'An error occurred while fetching the explanation for the code using AI.' });
+    console.log(err);
+    res.status(500).json({ message: 'An error occurred while explaining the code using AI.' });
   }
 };
 
 // Review of the last submission if it passed all tests; once per submission, stored as a chat line
-const getCodeReview = async function (req, res) {
+const getCodeReview = async (req, res) => {
   try {
     const ctx = await checkProject(req, res, ['codeReview']);
     if (!ctx) return;
 
-    const submission = await submissionSrv
-      .getUserSubmissionForProjectInCourse(ctx.courseId, ctx.projectId, ctx.userId)
-      .catch(() => null);
+    const submission = await submissionSrv.getUserSubmissionForProjectInCourse(ctx.courseId, ctx.projectId, ctx.userId);
     const canReview =
       submission && submission.numTestsPassed > 0 && submission.numTestsFailed === 0 && !submission.hasCodeReview;
     if (!canReview) {
-      return res.status(403).json({ msg: 'Only a new submission that passed all tests can be reviewed.' });
+      return res.status(403).json({ message: 'Only a new submission that passed all tests can be reviewed.' });
     }
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
@@ -258,40 +246,38 @@ const getCodeReview = async function (req, res) {
 
     res.status(200).json({ line, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log('Error during ai code review: ', { error: err.message });
-    res.status(500).json({ msg: 'An error occurred while reviewing the code using AI.' });
+    console.log(err);
+    res.status(500).json({ message: 'An error occurred while reviewing the code using AI.' });
   }
 };
 
-// function to get the usage stats of the GPT based helper systems
-const getUsageStats = async function (req, res) {
+// Usage stats of the AI tools as CSV download
+const getUsageStats = async (req, res) => {
   try {
     const csvStats = await aiSrv.getUsageStats();
-    // set headers to force the file download
     res.setHeader('Content-disposition', 'attachment; filename=usage-stats.csv');
     res.set('Content-Type', 'text/csv');
-    return res.status(200).send(csvStats);
+    res.status(200).send(csvStats);
   } catch (err) {
-    console.error('Error fetching AI usage stats: ', { error: err.message });
+    console.log(err);
     res.status(500).json({ message: 'An error occurred while fetching the AI usage stats.' });
   }
 };
 
 /**
- * Function to retrieve the request limit for a user.
- * This functionis called from from the client to get the remaining
- * requests for the user on each page load.
+ * Returns the remaining AI requests of the user, loaded by the IDE.
+ * Assumes: user is authenticated and the user himself (route)
  * @param req
  * @param res
  */
-const getRemainingRequests = async function (req, res) {
-  const { username } = req.params;
-  if (req.user.username !== username) {
-    return res.status(403).json({ message: 'Forbidden' });
+const getRemainingRequests = async (req, res) => {
+  try {
+    const limit = await aiSrv.getRemainingRequests(req.user.id);
+    res.status(200).json(limit);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while loading the remaining AI requests.' });
   }
-  const userId = req.user.id;
-  const limit = await aiSrv.getRemainingRequests(userId);
-  return res.status(200).json(limit);
 };
 
 module.exports = {

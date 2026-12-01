@@ -2,66 +2,35 @@
 
 /**
  * Created by Martin on 22/09/14.
+ *
+ * Controller for the statistics of a project.
  */
 
 const logSrv = require('../services/logSrv.js');
 
-/**
- * Get compilation log summary per day. If the requests has a projectId defined, then
- * returns the summary for that projectID, otherwise it returns it for all projects
- * @param req
- * @param res
- */
-const getCompilationPerDayLogs = function (req, res) {
-  var projectId = req.params.projectId;
-  logSrv.showCompilationPerDayLogs(req.query.startDateLogs, req.query.endDateLogs, projectId, res);
-};
+const hasValidDates = ({ startDateLogs, endDateLogs }) =>
+  !Number.isNaN(Date.parse(startDateLogs)) && !Number.isNaN(Date.parse(endDateLogs));
 
 /**
- * Get project access log summary per project
- * @param req
- * @param res
+ * Handler that answers with the statistics of a project in the period ?startDateLogs to ?endDateLogs
+ * @param show logSrv function (projectId, startDate, endDate)
  */
-const getProjectAccessPerProjectLogs = function (req, res) {
-  var projectId = req.params.projectId;
-  logSrv.showProjectAccessPerProject(projectId, req.query.startDateLogs, req.query.endDateLogs, res);
+const statsHandler = (show) => async (req, res) => {
+  if (!hasValidDates(req.query)) return res.status(400).json({ message: 'Invalid start or end date.' });
+
+  const { startDateLogs, endDateLogs } = req.query;
+  try {
+    res.status(200).json(await show(req.params.projectId, startDateLogs, endDateLogs));
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while loading the statistics.' });
+  }
 };
 
-/**
- * Get compilation summary per project
- * @param req
- * @param res
- */
-const getCompilerActivityPerProjectLogs = function (req, res) {
-  var projectId = parseInt(req.params.projectId);
-  logSrv.showCompilerActivityPerProject(projectId, req.query.startDateLogs, req.query.endDateLogs, res);
-};
-
-/**
- * Get submit summary per project
- * @param req
- * @param res
- */
-const getSubmitPerProjectLogs = function (req, res) {
-  var projectId = req.params.projectId;
-  logSrv.showSubmitPerProject(projectId, req.query.startDateLogs, req.query.endDateLogs, res);
-};
-
-/**
- * Get the project access per day (for all projects)
- * @param req
- * @param res
- */
-const getProjectAccessPerDayLogs = function (req, res) {
-  var projectId = req.params.projectId;
-  logSrv.showProjectAccessPerDayLogs(req.query.startDateLogs, req.query.endDateLogs, projectId, res);
-};
-
-// export the service functions
 module.exports = {
-  getProjectAccessPerProjectLogs,
-  getCompilerActivityPerProjectLogs,
-  getSubmitPerProjectLogs,
-  getCompilationPerDayLogs,
-  getProjectAccessPerDayLogs,
+  getProjectAccessPerProjectLogs: statsHandler(logSrv.showProjectAccessPerProject),
+  getCompilerActivityPerProjectLogs: statsHandler(logSrv.showCompilerActivityPerProject),
+  getSubmitPerProjectLogs: statsHandler(logSrv.showSubmitPerProject),
+  getCompilationPerDayLogs: statsHandler(logSrv.showCompilationPerDayLogs),
+  getProjectAccessPerDayLogs: statsHandler(logSrv.showProjectAccessPerDayLogs),
 };

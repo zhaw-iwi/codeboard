@@ -1,343 +1,183 @@
 /**
- * This is our custom service for doing input-output tests.
+ * Input/output tests of the student code.
  * todo rename to testingSrv.js
  * @author Janick Michot
  */
-const Promise = require('bluebird');
-const mantraSrv = require('../services/mantraSrv');
-const compilationSrv = require('./compilationSrv');
-const languageSrv = require('./languageSrv');
+const mantraSrv = require('./mantraSrv.js');
+const compilationSrv = require('./compilationSrv.js');
+const languageSrv = require('./languageSrv.js');
+
+// regex matching of longer outputs can exceed the call stack
+const maxRegexOutputLength = 2000;
+const lineBreaks = /\r\n|\n|\r/g;
+
+const removeWhitespace = (string) => string.replace(/\s/g, '');
 
 /**
- * Output Test Strict
- * Compares whether the expected and actual output EXACTLY match (Character by Character).
- * @param output
- * @param expectedOutput
- * @returns {boolean}
+ * Strict: output and expected output match character by character.
  */
-let checkOutputStrict = function (output, expectedOutput) {
-  return output == expectedOutput;
-};
+const checkOutputStrict = (output, expectedOutput) => output === String(expectedOutput);
 
 /**
- * Output Test Flexible
- * Compares whether the expected and actual output match while IGNORING whitespace, case, and special character difference.
- * @param output
- * @param expectedOutput
- * @returns {boolean}
+ * Flexible: output and expected output match when whitespace is ignored.
  */
-let checkOutputFlexible = function (output, expectedOutput) {
-  // remove special chars and spaces from both actual and expected output
-  output = output.replace(/[\\$'"]/g, '\\$&').replace(/\s/g, '');
-  expectedOutput = expectedOutput.replace(/[\\$'"]/g, '\\$&').replace(/\s/g, '');
-
-  return output === expectedOutput;
-};
+const checkOutputFlexible = (output, expectedOutput) => removeWhitespace(output) === removeWhitespace(expectedOutput);
 
 /**
- * Output Test Regex
- * Check output using Regular Expressions to match against the student's output.
- * @param output
- * @param regex
- * @param maxOutputLength
- * @returns {boolean}
+ * Regex: the output matches the regular expression; an invalid regex doesn't match.
  */
-let checkOutputRegex = function (output, regex, maxOutputLength = 2000) {
-  // we try to prevent "Maximum call stack size exceeded" by
-  // limiting the output size to 2000 characters
-  if (output.length > maxOutputLength) {
+const checkOutputRegex = (output, regex) => {
+  if (output.length > maxRegexOutputLength) {
     console.log(
-      `Output ${output.length} exceeds max output length of ${maxOutputLength} and will therefore not be checked with regex`,
+      `Output ${output.length} exceeds max output length of ${maxRegexOutputLength} and will therefore not be checked with regex`,
     );
     return false;
   }
 
-  // todo prevent maximum call stack size exceeded
-
-  // check if regex is valid
-  let isRegexValid = true;
+  // a broken teacher regex fails the check, not the run
+  let pattern;
   try {
-    regex = new RegExp(regex);
-  } catch (e) {
-    isRegexValid = false;
+    pattern = new RegExp(regex);
+  } catch {
     console.log(`Regex is not valid: ${regex}`);
-  }
-
-  return isRegexValid && regex.test(output);
-};
-
-/**
- * Escapes a string from all three types of line breaks
- * @param string
- * @param replaceWith
- * @returns {*}
- */
-let escapeFromLineBreaks = function (string, replaceWith = ' ') {
-  return string.replace(/(\r\n|\n|\r)/gm, replaceWith).trim();
-};
-
-/**
- * Converts a string with linebreaks to an array
- * This functions uses our string escape function in order to catch all types of line breaks
- * @param string
- * @returns {*}
- */
-let stringWithLineBreaksToArray = function (string) {
-  string = escapeFromLineBreaks(string, '|');
-  return string.split('|');
-};
-
-/**
- * todo separate functions erstellen für die Behandlung von Arrays:
- *  case 'arrayLineByLineStrict':    = jeder Wert aus dem Array muss 1 zu 1 stimmen
- *  case 'arrayLineByLineFlexible':  = jeder Wert aus dem Array muss flex stimmen
- *  case 'arrayLineByLineRegex':     = jeder Wert muss dem entsprechenden Regex entsprechen
- *  case 'arrayStrict':              = Array muss strikt Werte enthalten, wo im Array egal
- *  case 'arrayFlexible':            = Array muss flex Werte enthalten, wo im Array egal
- *  case 'arrayRegex':               = Array muss Werte enthalten, die regex erfüllen, wo egal
- */
-let ioMatching = function (actualOutput, ioTests) {
-  // test-loop for each output defined
-  for (let i = 0; i < ioTests.length; i++) {
-    // get the test
-    let testCase = ioTests[i],
-      isOutputMatching;
-
-    // escape from line breaks
-    actualOutput = escapeFromLineBreaks(actualOutput);
-
-    switch (testCase.type) {
-      case 'strict':
-        isOutputMatching = checkOutputStrict(actualOutput, testCase.matching);
-        break;
-      case 'flexible':
-        isOutputMatching = checkOutputFlexible(actualOutput, testCase.matching);
-        break;
-      case 'regex':
-        isOutputMatching = checkOutputRegex(actualOutput, testCase.matching);
-        break;
-    }
-
-    if (isOutputMatching) {
-      return testCase;
-    }
-  }
-
-  return false; // no hit
-};
-
-/**
- * This method handles a single input output test.
- * @param data
- */
-let ioTestSingle = function (data) {
-  // store input
-  let input = data.testData.input;
-
-  // get the test data
-  let testData = data.testData;
-
-  // the new Mantra needs to know that we don't want a WS stream
-  data.stream = false;
-
-  // set data.action to run
-  data.action = data.language !== 'Java' ? 'compile' : 'run';
-
-  // we need input as an array
-  data.input = typeof input === 'string' ? stringWithLineBreaksToArray(input) : input;
-
-  // run code and call io function. Return the result
-  return mantraSrv.executeCommand(data).then(function (executionResult) {
-    testData.id = executionResult.id; // keep previous execution id
-    testData.output = executionResult.output;
-    testData.result = ioMatching(executionResult.output, testData.tests);
-
-    if (testData.result) {
-      testData.status = testData.result.pass ? 'success' : 'fail';
-    } else {
-      testData.status = 'ignored';
-    }
-    return testData;
-  });
-};
-
-/**
- * This method loads all tests. To do so, the configuration file is read and
- * the programming language is taken into account.
- *
- * NOTE: must return an object (array not allowed!?)
- */
-let getTests = function (data) {
-  let testSet = [];
-  let configFile = data.files.find((file) => file.filename === 'Root/codeboard.json');
-  let codeboardConfig = {};
-
-  try {
-    codeboardConfig = JSON.parse(configFile.content);
-  } catch (e) {
     return false;
   }
+  return pattern.test(output);
+};
 
-  // check if codeboard.json contains testing
-  if (!codeboardConfig.Testing) return false;
-
-  // read test data
-  let testing = codeboardConfig.Testing;
-
-  // prepare ioTests (received from codeboard.json) settings
-  if (testing.ioTests.length > 0) {
-    testing.ioTests.forEach(function (ioTest) {
-      testSet.push(
-        Object.assign(
-          {
-            name: '',
-            method: 'ioTest',
-            status: 'pending', // fail | success
-            input: '\n',
-            tests: [],
-            result: {},
-            output: '',
-            stopOnFailure: false,
-            id: '',
-          },
-          ioTest,
-        ),
-      );
-    });
+const checkOutput = (output, check) => {
+  switch (check.type) {
+    case 'strict':
+      return checkOutputStrict(output, check.matching);
+    case 'flexible':
+      return checkOutputFlexible(output, check.matching);
+    case 'regex':
+      return checkOutputRegex(output, check.matching);
+    default:
+      return false;
   }
-  return testSet;
 };
 
 /**
- * This method loops trough a set of tests. For each test mantra is called and students code
- * is checked with a given input.
- *
- * @param data  the execution data
- * @param testSet  the set of tests
- * @param lastCompilationId  the id of the last compilation. This id is required to test non dynamic languages.
- * @returns {*}
+ * Returns the first check of a test that the output matches, false if none.
+ * @param {String} output
+ * @param {Object[]} checks { type, matching, pass, note }
  */
-let ioTesting = function (data, testSet, lastCompilationId = 0) {
-  // do io-test asynchronously one after another
-  let i = 0;
-  let appropriateTests = [];
-  return testSet
-    .reduce((promiseChain, test) => {
-      // Note, Promise.resolve() resolve is our initial value
-      return promiseChain.then(function (id) {
-        // dont make any further tests after `stopOnFailure`
-        if (i > 0 && id === 0) {
-          test.status = 'unreachable';
-          appropriateTests[i] = test;
-          i++;
-          return 0;
-        }
-
-        // set compilation/run id from last call
-        test.id = data.id = id;
-
-        // set testData for this run
-        data.testData = test;
-
-        // switch testMethod and call corresponding function
-
-        switch (test.method) {
-          case 'ioTest':
-            return ioTestSingle(data).then(function (testResult) {
-              appropriateTests[i] = testResult;
-              i++;
-              return testResult.stopOnFailure && testResult.status === 'fail' ? 0 : testResult.id;
-            });
-
-          case 'unitTest':
-            return null;
-
-          // todo define more tests
-
-          default:
-            return Promise.resolve();
-        }
-      });
-    }, Promise.resolve(lastCompilationId))
-    .then(function () {
-      // return all tests
-      return appropriateTests;
-    });
+const findMatchingCheck = (output, checks) => {
+  const singleLineOutput = output.replace(lineBreaks, ' ').trim();
+  return checks.find((check) => checkOutput(singleLineOutput, check)) ?? false;
 };
 
-/**
- * Method that is used to io-test a dynamic language.
- * @param data
- * @param testSet
- * @returns {*}
- */
-let ioTestingForDynamicLanguages = function (data, testSet) {
-  return ioTesting(data, testSet).then(function (testResult) {
-    return {
-      ioTests: testResult,
-    };
-  });
-};
+// '|' separates input lines too
+const toInputLines = (input) => input.replace(lineBreaks, '|').trim().split('|');
 
 /**
- * Method that is used to io-test a non dynamic language.
- * Non dynamic languages has to be compiled first.
- * @param data
- * @param testSet
- * @returns {*}
+ * Runs one io test (data.testData) and stores id, output, result and status in it.
+ * @param data the action payload; data.id is the compilation (Java) or the last run
+ * @returns {Promise<Object>} data.testData
  */
-let ioTestingForNonDynamicLanguage = function (data, testSet) {
-  // enable compilation error assistance
-  data.useCompErrorHelp = true; // todo maybe als parameter übergeben
-
-  // we dont need a stream
+const ioTestSingle = async (data) => {
+  const testData = data.testData;
   data.stream = false;
+  data.action = data.language === 'Java' ? 'run' : 'compile';
+  data.input = typeof testData.input === 'string' ? toInputLines(testData.input) : testData.input;
 
-  // the first action we are doing here is compilation
-  data.action = 'compile';
-
-  return compilationSrv.compile(data).then(function (compResult) {
-    if (!compResult.compilationError) {
-      return ioTesting(data, testSet, compResult.id).then(function (testResult) {
-        return {
-          compilation: compResult,
-          ioTests: testResult,
-        };
-      });
-    } else {
-      return Promise.resolve({
-        compilation: compResult,
-        ioTests: testSet,
-      });
-    }
-  });
+  const execution = await mantraSrv.executeCommand(data);
+  testData.id = execution.id;
+  testData.output = execution.output;
+  testData.result = findMatchingCheck(execution.output, testData.tests);
+  if (testData.result) {
+    testData.status = testData.result.pass ? 'success' : 'fail';
+  } else {
+    testData.status = 'ignored';
+  }
+  return testData;
 };
 
 /**
- * Performs all tests one after the other.
- * This method is used to check a students solution before submitting.
- * @param data
- * @returns {*}
+ * Reads the io tests of Root/codeboard.json.
+ * @returns {Object[]} the tests with defaults; throws if the config has no Testing
  */
-let testProjectForSubmission = function (data) {
-  // load all tests
-  let testSet = getTests(data);
-
-  // reject promise when something went wrong
-  if (!testSet) {
-    const error = new Error('Error reading the tests!');
-    return Promise.reject(error);
+const getTests = (data) => {
+  const configFile = data.files.find((file) => file.filename === 'Root/codeboard.json');
+  let testing;
+  try {
+    testing = JSON.parse(configFile.content).Testing;
+  } catch (err) {
+    throw new Error('Error reading the tests!', { cause: err });
   }
+  if (!testing) throw new Error('Error reading the tests!');
+
+  // same normalization as the single test runs in projectCtrl
+  return []
+    .concat(testing.ioTests ?? [])
+    .map((ioTest) => ({
+      name: '',
+      method: 'ioTest',
+      status: 'pending',
+      input: '\n',
+      tests: [],
+      result: {},
+      output: '',
+      stopOnFailure: false,
+      id: '',
+      ...ioTest,
+    }))
+    .filter((test) => test.method === 'ioTest');
+};
+
+/**
+ * Runs the tests one after another; after a failed stopOnFailure test the others are unreachable.
+ * @param data the action payload
+ * @param {Object[]} tests
+ * @param lastCompilationId the compilation the tests run (non dynamic languages)
+ * @returns {Promise<Object[]>} the tests with their results
+ */
+const runTests = async (data, tests, lastCompilationId = 0) => {
+  const results = [];
+  let id = lastCompilationId;
+  let isStopped = false;
+  for (const test of tests) {
+    if (isStopped) {
+      test.status = 'unreachable';
+      results.push(test);
+      continue;
+    }
+
+    test.id = id;
+    data.id = id;
+    data.testData = test;
+    const result = await ioTestSingle(data);
+    results.push(result);
+    isStopped = result.stopOnFailure && result.status === 'fail';
+    id = result.id;
+  }
+  return results;
+};
+
+/**
+ * Runs all tests of a submission; non dynamic languages are compiled first.
+ * @param data the action payload with the files of the project
+ * @returns {Promise<{compilation: Object, ioTests: Object[]}>} no compilation for dynamic languages
+ */
+const testProjectForSubmission = async (data) => {
+  const tests = getTests(data);
 
   if (languageSrv.isDynamicLanguage(data.language)) {
-    return ioTestingForDynamicLanguages(data, testSet);
-  } else {
-    return ioTestingForNonDynamicLanguage(data, testSet);
+    return { ioTests: await runTests(data, tests) };
   }
+
+  data.useCompErrorHelp = true;
+  data.stream = false;
+  data.action = 'compile';
+  const compilation = await compilationSrv.compile(data);
+  if (compilation.compilationError) {
+    return { compilation, ioTests: tests };
+  }
+  return { compilation, ioTests: await runTests(data, tests, compilation.id) };
 };
 
 module.exports = {
   ioTestSingle,
-  getTests,
   testProjectForSubmission,
 };

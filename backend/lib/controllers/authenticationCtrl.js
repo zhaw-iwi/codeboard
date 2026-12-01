@@ -1,23 +1,23 @@
+'use strict';
+
 /**
  * Created by haches on 7/10/14.
  *
- * Controller that handles the authentication,
- * in particualr login and logout.
+ * Controller for the authentication, in particular login and logout.
  */
 
 const passport = require('passport');
 const logSrv = require('../services/logSrv.js');
 const userSrv = require('../services/userSrv.js');
-const ltiSrv = require('../services/ltiSrv');
+const ltiSrv = require('../services/ltiSrv.js');
 
-const login = function (req, res, next) {
-  passport.authenticate('local', (err, user, info) => {
-    // errors from passport strategy
+const login = (req, res, next) => {
+  passport.authenticate('local', (err, user) => {
     if (err) {
-      return next(err);
+      console.log(err);
+      return res.status(500).json({ message: 'Error while logging in.' });
     }
 
-    // auth failed
     if (!user) {
       logSrv.addPageLog(logSrv.events.failedSigninEvent(req));
       return res.status(401).json({ message: 'Wrong username or password.', authenticated: false });
@@ -25,55 +25,56 @@ const login = function (req, res, next) {
 
     req.logIn(user, (err) => {
       if (err) {
-        return next(err);
+        console.log(err);
+        return res.status(500).json({ message: 'Error while logging in.' });
       }
       logSrv.addPageLog(logSrv.events.signinEvent(req, user.username));
-      return res.status(200).json({ username: user.username, authenticated: true });
+      res.status(200).json({ username: user.username, authenticated: true });
     });
   })(req, res, next);
 };
 
-const logout = function (req, res, next) {
+const logout = (req, res) => {
   logSrv.addPageLog(logSrv.events.signoutEvent(req));
   req.logout((err) => {
     if (err) {
-      return next(err);
+      console.log(err);
+      return res.status(500).json({ message: 'Error while logging out.' });
     }
     res.status(200).json({ message: 'Successfully logged out.' });
   });
 };
 
-const isAuthenticated = function (req, res) {
+const isAuthenticated = (req, res) => {
   if (req.isAuthenticated()) {
     return res.status(200).json({ id: req.user.id, username: req.user.username, role: req.user.role });
   }
-  return res.status(401).json({ message: 'The user is not authenticated.' });
+  res.status(401).json({ message: 'The user is not authenticated.' });
 };
 
 /**
- * Tries to authenticate an lti user.
- * If authentication fails, call up the next route
+ * Tries to authenticate an LTI user, otherwise calls the next route.
  *
  * @author Janick Michot
  * @param req
  * @param res
  * @param next
  */
-const authenticateLtiUserElseNextRoute = function (req, res, next) {
-  passport.authenticate('lti-strategy', {}, (err, user, info) => {
-    // errors from passport strategy
+const authenticateLtiUserElseNextRoute = (req, res, next) => {
+  passport.authenticate('lti-strategy', (err, user) => {
     if (err) {
+      console.log(err);
       return next('route');
     }
 
-    // auth failed
     if (!user) {
       logSrv.addPageLog(logSrv.events.failedLtiSigninEvent(req));
       return next('route');
     }
 
-    req.logIn(user, {}, (err) => {
+    req.logIn(user, (err) => {
       if (err) {
+        console.log(err);
         return next('route');
       }
       logSrv.addPageLog(logSrv.events.LtiSigninEvent(req, user.username));
@@ -83,38 +84,32 @@ const authenticateLtiUserElseNextRoute = function (req, res, next) {
 };
 
 /**
- * This middleware is called when the lti user was found by its 'user_id' but the
- * 'lis_person_sourdid' changed due to moodle changes..
- * Assumes: username exists
+ * Updates the password of an LTI user that was found by its 'user_id' but whose
+ * 'lis_person_sourcedid' changed (e.g. after Moodle changes).
+ * Assumes: the user exists
  * @param req
  * @param res
  * @param next
  */
-const updateLtiUserPassword = function (req, res, next) {
-  // get username and new_pw
+const updateLtiUserPassword = async (req, res, next) => {
   const userId = req.body.user_id;
   const lisPersonSourcedid = req.body.lis_person_sourcedid;
-  //
-  userSrv
-    .updateLtiUsers(userId, ltiSrv.generatePasswordFromLtiData(lisPersonSourcedid), lisPersonSourcedid)
-    .then((user) => {
-      if (user) {
-        next();
-      } else {
-        console.log('Could not change LTI user password. User: ' + userId + ', ' + lisPersonSourcedid);
-        res.status(401).json({
-          message: 'LTI user login not working 1. User: ' + userId + ', ' + lisPersonSourcedid,
-          authenticated: false,
-        });
-      }
-    })
-    .catch((err) => {
-      console.log('Error changing lti password' + err);
-      res.status(401).json({
-        message: 'LTI user login not working 2. User: ' + userId + ', ' + lisPersonSourcedid,
-        authenticated: false,
-      });
-    });
+  if (typeof lisPersonSourcedid !== 'string') {
+    return res.status(400).json({ message: 'The LTI request has no lis_person_sourcedid.' });
+  }
+
+  try {
+    const password = ltiSrv.generatePasswordFromLtiData(lisPersonSourcedid);
+    const user = await userSrv.updateLtiUsers(userId, password, lisPersonSourcedid);
+    if (!user) {
+      console.log('Could not change the LTI user password. User: ' + userId);
+      return res.status(401).json({ message: 'The LTI login failed.', authenticated: false });
+    }
+    next();
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while updating the LTI user.' });
+  }
 };
 
 module.exports = {

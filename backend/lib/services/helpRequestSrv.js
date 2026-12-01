@@ -7,167 +7,132 @@
 
 'use strict';
 
-
-let db = require('../models'),
-    Sequelize = require('sequelize');
+const db = require('../models');
 
 /**
- * Retrieves help request data from the database. The resulting data is in a compact format that only lists how
- * many help requests each user has.
- *
- * @param args {Object} projectId: the projectId for which to retrieve the help request data
- *                      restrictToUserId: set is to a number to restrict the query to a particular userId; otherwise set it to null;
- * @return {*} a Promise that resolves to Json array with help requests data if the db query is successful
+ * An id (e.g. the ?userId of a request) as a number, null if it isn't one
+ * @param id
  */
-let _getHelpRequestsInCompactView = function(args) {
+const toId = (id) => (isNaN(Number(id)) ? null : Number(id));
 
-    // define whereClause
-    let _whereClause = {};
-
-    // construct the where clause for the db query
-    if (args.projectId) _whereClause.projectId = args.projectId;
-    if (args.courseId) _whereClause.courseId = args.courseId;
-    if (args.userId) _whereClause.userId = args.userId;
-
-    return db.HelpRequest.findAll( {
-        where: _whereClause,
-        attributes: [[Sequelize.fn('count', Sequelize.col('HelpRequest.id')), 'numOfHelpRequests']],
-        include: [ { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] } ]
-    });
+/**
+ * Where clause for the given filters (projectId, courseId, userId); filters without a value are left out
+ * @param args {Object} projectId, courseId, userId
+ */
+const getWhereClause = (args) => {
+  const where = {};
+  if (args.projectId) where.projectId = args.projectId;
+  if (args.courseId) where.courseId = args.courseId;
+  if (args.userId) where.userId = args.userId;
+  return where;
 };
 
 /**
- * Retrieves help requests data from the database. The resulting data is in a format that contains each help request
- * of every user.
+ * Retrieves the help requests of every user.
  *
- * @param projectId {Number} the projectId for which to retrieve the help request data
- * @param restrictToUserId {Number} set is to a number to restrict the query to a particular userId; otherwise set it to null;
- * @return {*} a Promise that resolves to Json array with help request data if the db query is successful
+ * @param args {Object} projectId, courseId, userId: the filters of the query
+ * @return {Promise<Model[]>}
  */
-let _getHelpRequestsInFullView = function(args) {
-
-    // define whereClause
-    let _whereClause = {};
-
-    // construct the where clause for the db query
-    if (args.projectId) _whereClause.projectId = args.projectId;
-    if (args.courseId) _whereClause.courseId = args.courseId;
-    if (args.userId) _whereClause.userId = args.userId;
-
-    // the promise to fetch the data from the db
-    return db.HelpRequest.findAll({
-        attributes : [['id', 'helpRequestId'], [db.sequelize.col('user.id'), 'userId'], 'id', 'ltiSessionId', 'status', 'createdAt', 'updatedAt', 'projectId'],
-        where: _whereClause,
-        order: ['updatedAt'],
-        include: [
-            { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
-            { model: db.Project, as: 'project', attributes: [['id', 'projectId'], 'projectname'] }
-        ]
-    });
-};
-
+const findHelpRequests = async (args) =>
+  db.HelpRequest.findAll({
+    attributes: [
+      ['id', 'helpRequestId'],
+      [db.sequelize.col('user.id'), 'userId'],
+      'id',
+      'ltiSessionId',
+      'status',
+      'createdAt',
+      'updatedAt',
+      'projectId',
+    ],
+    where: getWhereClause(args),
+    order: ['updatedAt'],
+    include: [
+      { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
+      { model: db.Project, as: 'project', attributes: [['id', 'projectId'], 'projectname'] },
+    ],
+  });
 
 /**
  * Returns help request data for a given project.
  * @param projectId {Number} the projectId for which to retrieve the help request data
- * @param viewType {String} what form the help request data should have; leave empty or use 'compact' here
- * @param restrictToUserId {String} restrict the help request  data to a particular userId; if not needed put null
- * @return {*} a Promise, resolving to the help request  data if the retrieval from the db is successful
+ * @param restrictToUserId {String} restrict the help request data to a particular userId; if not needed put null
+ * @return {Promise<Model[]>}
  */
-let getAllHelpRequestsForProject = function(projectId, viewType, restrictToUserId) {
-    // check if restrictToUserId contains a number; we do this by formatting it from String to Number and checking for NaN
-    let args = {
-        projectId: projectId,
-        userId: isNaN(Number(restrictToUserId)) ? Number(restrictToUserId) : null
-    };
-    return (viewType === 'compact') ? _getHelpRequestsInCompactView(args) : _getHelpRequestsInFullView(args);
-};
-
+const getAllHelpRequestsForProject = async (projectId, restrictToUserId) =>
+  findHelpRequests({ projectId, userId: toId(restrictToUserId) });
 
 /**
  * Returns help request data for a given course.
  * @param courseId {Number} the courseId for which to retrieve the help request data
- * @param viewType {String} what form the help request data should have; leave empty or use 'compact' here
- * @param restrictToUserId {String} restrict the help request  data to a particular userId; if not needed put null
- * @return {*} a Promise, resolving to the help request  data if the retrieval from the db is successful
+ * @param restrictToUserId {String} restrict the help request data to a particular userId; if not needed put null
+ * @return {Promise<Model[]>}
  */
-let getAllHelpRequestsForCourse = function(courseId, viewType, restrictToUserId) {
-    // check if restrictToUserId contains a number; we do this by formatting it from String to Number and checking for NaN
-    let args = {
-        courseId: courseId,
-        userId: isNaN(Number(restrictToUserId)) ? Number(restrictToUserId) : null
-    };
-    return (viewType === 'compact') ? _getHelpRequestsInCompactView(args) : _getHelpRequestsInFullView(args);
-};
-
+const getAllHelpRequestsForCourse = async (courseId, restrictToUserId) =>
+  findHelpRequests({ courseId, userId: toId(restrictToUserId) });
 
 /**
  * Returns help request data for a given course and a given project.
  * @param courseId {Number} the courseId for which to retrieve the help request data
  * @param projectId {Number} the projectId for which to retrieve the help request data
- * @param viewType {String} what form the help request data should have; leave empty or use 'compact' here
- * @param restrictToUserId {String} restrict the help request  data to a particular userId; if not needed put null
- * @return {*} a Promise, resolving to the help request  data if the retrieval from the db is successful
+ * @param restrictToUserId {String} restrict the help request data to a particular userId; if not needed put null
+ * @return {Promise<Model[]>}
  */
-let getAllHelpRequestsForCourseProject = function(courseId, projectId, viewType, restrictToUserId) {
-    // check if restrictToUserId contains a number; we do this by formatting it from String to Number and checking for NaN
-    let args = {
-        courseId: courseId,
-        projectId: projectId,
-        userId: isNaN(Number(restrictToUserId)) ? Number(restrictToUserId) : null
-    };
-
-    console.log(args);
-    return (viewType === 'compact') ? _getHelpRequestsInCompactView(args) : _getHelpRequestsInFullView(args);
-};
-
+const getAllHelpRequestsForCourseProject = async (courseId, projectId, restrictToUserId) =>
+  findHelpRequests({ courseId, projectId, userId: toId(restrictToUserId) });
 
 /**
- * Returns a helpRequest by a given id
- * @param submissionId
- * @returns {Promise}
+ * Returns a help request by its id, {} if there's none
+ * @param helpRequestId
+ * @returns {Promise<Object>}
  */
-let getHelpRequestById = function(helpRequestId) {
+const getHelpRequestById = async (helpRequestId) => {
+  const helpRequest = await db.HelpRequest.findOne({
+    attributes: [
+      ['id', 'helpRequestId'],
+      'ltiSessionId',
+      'status',
+      'createdAt',
+      'updatedAt',
+      'projectId',
+      'userFilesDump',
+      'hiddenFilesDump',
+    ],
+    where: { id: helpRequestId },
+    include: [
+      { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
+      { model: db.Project, as: 'project', attributes: ['id', 'projectname', 'language'] },
+    ],
+  });
 
-    return db.HelpRequest.findOne({
-        attributes: [['id', 'helpRequestId'], 'ltiSessionId', 'status', 'createdAt', 'updatedAt', 'projectId', 'userFilesDump', 'hiddenFilesDump'],
-        where: {id: helpRequestId},
-        include: [
-            { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },
-            { model: db.Project, as: 'project', attributes: ['id', 'projectname', 'language'] }
-        ]
-    })
-    .then(function(helpRequest) {
+  const result = {};
 
-        let result = {};
+  if (helpRequest !== null) {
+    result.helpRequestId = helpRequest.get('helpRequestId');
+    result.isLtiHelp = helpRequest.ltiSessionId !== -1;
+    result.createdAt = helpRequest.createdAt;
+    result.updatedAt = helpRequest.updatedAt;
+    result.projectName = helpRequest.project.projectname;
+    result.status = helpRequest.status;
 
-        if(helpRequest !== null) {
+    result.userFilesDump = JSON.parse(helpRequest.userFilesDump);
+    result.hiddenFilesDump = JSON.parse(helpRequest.hiddenFilesDump);
 
-            result.helpRequestId = helpRequest.get('helpRequestId');
-            result.isLtiHelp = (helpRequest.ltiSessionId !== -1);
-            result.createdAt = helpRequest.createdAt;
-            result.updatedAt = helpRequest.updatedAt;
-            result.projectName = helpRequest.project.projectname;
-            result.status = helpRequest.status;
+    result.project = {
+      projectId: helpRequest.project.id,
+      projectname: helpRequest.project.projectname,
+      language: helpRequest.project.language,
+    };
 
-            result.userFilesDump = JSON.parse(helpRequest.userFilesDump);
-            result.hiddenFilesDump = JSON.parse(helpRequest.hiddenFilesDump);
+    result.user = helpRequest.user;
+  }
 
-            result.project = {
-                projectId: helpRequest.project.id,
-                projectname: helpRequest.project.projectname,
-                language: helpRequest.project.language
-            };
-
-            result.user = helpRequest.user;
-        }
-
-        return result;
-    });
+  return result;
 };
 
-
-exports.getAllHelpRequestsForProject = getAllHelpRequestsForProject;
-exports.getHelpRequestById = getHelpRequestById;
-exports.getAllHelpRequestsForCourse = getAllHelpRequestsForCourse;
-exports.getAllHelpRequestsForCourseProject = getAllHelpRequestsForCourseProject;
+module.exports = {
+  getAllHelpRequestsForProject,
+  getHelpRequestById,
+  getAllHelpRequestsForCourse,
+  getAllHelpRequestsForCourseProject,
+};

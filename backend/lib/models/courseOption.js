@@ -4,23 +4,11 @@
  * The ORM model of course option
  */
 
+module.exports = (sequelize, DataTypes) =>
+  sequelize.define('CourseOption', {
+    // the name of the option
+    option: DataTypes.STRING,
 
-module.exports = function(sequelize, DataTypes) {
-    var Course = sequelize.define(
-        'CourseOption',
-        {
-            // the name of the project
-            option: DataTypes.STRING,
-
-            // the description of the project
-            value: DataTypes.STRING,
-        }
-    );
-
-    Course.associate = function(models) {
-    };
-
-    return Course;
-};
-
-
+    // the value of the option
+    value: DataTypes.STRING,
+  });

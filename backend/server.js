@@ -1,28 +1,30 @@
 /**
  * Main application file
- *
- * Note: consider storing express settings in a separate file: require('./lib/config/express')(app);
  */
 
 'use strict';
 
 const express = require('express');
 const path = require('path');
+const http = require('http');
 const bodyParser = require('body-parser');
 const session = require('express-session');
 const MongoStore = require('connect-mongo');
 const mongoose = require('mongoose');
 const passport = require('passport');
 const httpProxy = require('http-proxy');
-const url = require('url');
 const config = require('./lib/config/config.js');
-const env = process.env.NODE_ENV;
+const env = config.env;
 
-// get an express instance
-var app = express();
+const exitOnStartupError = (err) => {
+  console.error('Codeboard server could not start:', err);
+  process.exit(1);
+};
+
+const app = express();
 
 if (env === 'production') {
-  var compression = require('compression');
+  const compression = require('compression');
 
   app.use(compression());
   app.use(express.static(path.join(config.root, '../frontend/dist')));
@@ -30,48 +32,35 @@ if (env === 'production') {
 
 app.use(express.static(path.join(config.root, config.envFolder)));
 
-// proxy forward requests to mantra (must be enabled on the test server for local development)
+// forward requests to Mantra (enabled on the test server for local development)
 const proxyMantra = config.mantra.enableProxy;
 if (proxyMantra) {
-  var proxy = require('http-proxy').createProxyServer({
-    host: config.host,
-  });
-  app.use('/mantra', function (req, res, next) {
-    proxy.web(
-      req,
-      res,
-      {
-        target: config.mantra.url + ':' + config.mantra.port,
-        changeOrigin: true,
-        pathRewrite: (path) => {
-          return path.replace('/mantra', '');
-        },
-      },
-      next,
-    );
+  const mantraProxy = httpProxy.createProxyServer();
+  app.use('/mantra', (req, res, next) => {
+    mantraProxy.web(req, res, { target: config.mantra.url + ':' + config.mantra.port, changeOrigin: true }, next);
   });
 }
 
 app.use(bodyParser.json({ limit: '50mb' }));
 app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
 
-// set configuration for settings (kept for the login check of WebSocket upgrades)
+// kept for the login check of WebSocket upgrades
 let sessionMiddleware;
 if (env === 'test') {
-  // when testing we don't want to use the mongo store but in-memory store for sessions
+  // in-memory session store
   sessionMiddleware = session({
-    name: config.sessionSettings.name,
+    name: config.sessionSettings.cookieName,
     secret: config.sessionSettings.secret,
     resave: true,
     saveUninitialized: true,
   });
 } else {
-  // connect to mongo db for logging storage
-  mongoose.connect(config.mongo.uri, config.mongo.options).then(() => {
+  // Mongo DB for the logs
+  (async () => {
+    await mongoose.connect(config.mongo.uri, config.mongo.options);
     console.log('Connected to Mongo DB for logging');
-  });
+  })().catch(exitOnStartupError);
 
-  // by default we persist sessions using the Mongo database
   sessionMiddleware = session({
     name: config.sessionSettings.cookieName,
     secret: config.sessionSettings.secret,
@@ -90,16 +79,14 @@ if (env === 'test') {
 }
 app.use(sessionMiddleware);
 
-//use passport session
 app.use(passport.initialize());
 app.use(passport.session());
-require('./lib/config/passport.js'); // configure passport & set strategy
+require('./lib/config/passport.js');
 
-// Create the server using app
-var server = require('http').createServer(app);
+const server = http.createServer(app);
 
-// Create a proxy server that redirects WebSocket request directly to the Docker daemon.
-var wsLoadBalancer = httpProxy.createProxyServer({
+// forwards WebSocket requests directly to the Docker daemon of Mantra
+const wsLoadBalancer = httpProxy.createProxyServer({
   target: 'ws://' + config.mantra.ip + ':' + config.mantra.port,
   changeOrigin: true,
 });
@@ -108,75 +95,59 @@ const streamPath = /^\/containers\/[0-9a-f]{64}\/attach\/ws$/;
 const rejectUpgrade = (socket, status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
 
 // Intercept upgrade events (from http to WS) and forward them to Mantra, only for logged-in users
-server.on('upgrade', function (req, socket, head) {
-  if (!streamPath.test(req.url.split('?')[0])) return rejectUpgrade(socket, '404 Not Found');
+server.on('upgrade', (req, socket, head) => {
+  const isStreamPath = streamPath.test(req.url.split('?')[0]);
+  if (!isStreamPath) return rejectUpgrade(socket, '404 Not Found');
 
   sessionMiddleware(req, {}, () => {
     // The test server (ENABLE_PROXY, VPN only) streams to local development, which has no session there
-    if (!proxyMantra && !req.session?.passport?.user) return rejectUpgrade(socket, '401 Unauthorized');
+    const isLoggedIn = Boolean(req.session?.passport?.user);
+    if (!proxyMantra && !isLoggedIn) return rejectUpgrade(socket, '401 Unauthorized');
 
     // Plain node names only, a line break in the header crashes the process
-    const mantraNode = String(url.parse(req.url, true).query.mantra ?? '').replace(/[^\w-]/g, '');
-    req.headers.cookie = 'CoboMantraId=' + mantraNode;
+    const mantraParam = new URL(req.url, 'http://localhost').searchParams.get('mantra') ?? '';
+    const mantraNode = mantraParam.replace(/[^\w-]/g, '');
+    req.headers.cookie = `${config.mantra.cookieName}=${mantraNode}`;
     wsLoadBalancer.ws(req, socket, head);
   });
 });
 
-// listen to error
-wsLoadBalancer.on('error', function (err, req, res) {
-  console.log('---\n' + new Date(Date.now()).toLocaleString('en-US') + ' HTTP-Proxy Error:');
+wsLoadBalancer.on('error', (err) => {
+  console.log(new Date().toLocaleString('en-US') + ' HTTP-Proxy Error:');
   console.log(err);
-  console.log('---');
 });
 
-// load the routes only after setting static etc. Otherwise the files won't be served correctly
-require('./lib/routes')(app);
+// routes after the static files, otherwise the files aren't served
+require('./lib/routes.js')(app);
 
-var db = require('./lib/models');
+const db = require('./lib/models');
+const templateProjects = require('./lib/config/dbTemplateProjects.js');
+const templateUsers = require('./lib/config/dbTemplateUsers.js');
+
+// template projects and system users
+const seedDb = async () => {
+  await templateProjects.addAllTemplateProjects();
+  await templateUsers.addAllUsers();
+};
+
+const onListening = () => console.log('Codeboard server listening on port %d in %s mode', config.port, env);
 
 if (env === 'development') {
-  // Disable the foreign key constraints before trying to sync the models.
-  // Otherwise, we're likely to violate a constraint while dropping a table.
-  db.sequelize
-    .query('SET FOREIGN_KEY_CHECKS = 0')
-    .then((res) => {
-      return db.sequelize.sync({ force: false });
-    })
-    .then(() => {
-      return db.sequelize.query('SET FOREIGN_KEY_CHECKS = 1');
-    })
-    .then((res) => {
-      if (false) {
-        throw err[0];
-      } else {
-        server.listen(config.port, function () {
-          // add the template projects to the db; note that this is an async operation
-          var templateProjects = require('./lib/config/dbTemplateProjects.js');
-          templateProjects.addAllTemplateProjects();
-
-          // add all system users
-          var templateUsers = require('./lib/config/dbTemplateUsers.js');
-          templateUsers.addAllUsers();
-
-          console.log('Codeboard server listening on port %d in %s mode', config.port, app.get('env'));
-        });
-      }
-    });
+  (async () => {
+    // the tables reference each other, so sync without foreign key checks
+    await db.sequelize.query('SET FOREIGN_KEY_CHECKS = 0');
+    await db.sequelize.sync({ force: false });
+    await db.sequelize.query('SET FOREIGN_KEY_CHECKS = 1');
+    await seedDb();
+    server.listen(config.port, onListening);
+  })().catch(exitOnStartupError);
 }
 
 if (env === 'production') {
-  var templateProjects = require('./lib/config/dbTemplateProjects.js');
-  templateProjects.addAllTemplateProjects();
-
-  // add all system users
-  var templateUsers = require('./lib/config/dbTemplateUsers.js');
-  templateUsers.addAllUsers();
-
-  // start the server
-  server.listen(config.port, config.listenHost, function () {
-    console.log('Codeboard server listening on port %d in %s mode', config.port, app.get('env'));
-  });
+  (async () => {
+    await seedDb();
+    server.listen(config.port, config.listenHost, onListening);
+  })().catch(exitOnStartupError);
 }
 
-// Expose app
 module.exports = app;

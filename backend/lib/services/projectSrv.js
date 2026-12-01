@@ -3,7 +3,7 @@
  *
  * This service module provides a number of
  * utility functions for projects. Many of
- * them are perform database operations.
+ * them perform database operations.
  *
  */
 
@@ -11,122 +11,87 @@
 
 const db = require('../models');
 const { Op } = require('sequelize');
-const Promise = require('bluebird');
+
+// test result string at the beginning, e.g. '<!--@test=0;0;0;-->'
+const beginResultPattern = /^<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->/;
 
 /**
- * Returns a promise that resolved to true if the projectId is valid.
- * @param projectId the id for which to check if a project exists
- * @param scope the scope for which to check a resource (project / course)
- * @returns {*|Promise} resolved to true or false
+ * Returns true if a project with the given id exists.
+ * @param projectId
+ * @returns {Promise<boolean>}
  */
-const isValidProjectId = function (projectId) {
-  return db.Project.findByPk(projectId).then(function (prj) {
-    return prj !== null;
-  });
+const isValidProjectId = async (projectId) => {
+  const prj = await db.Project.findByPk(projectId);
+  return prj !== null;
 };
 
 /**
- * Returns a promise that resolves to true if the project with the given id is a public project.
- * @param projectId the id of the project to check
- * @returns {*|Promise} resolved to true or false
+ * Returns true if the project with the given id is a public project.
+ * @param projectId
+ * @returns {Promise<boolean>}
  */
-const isPublicProject = function (projectId) {
-  return db.Project.findByPk(projectId).then(function (prj) {
-    var result = false;
-
-    if (prj !== null && prj.isPrivate === false) {
-      result = true;
-    }
-
-    return result;
-  });
+const isPublicProject = async (projectId) => {
+  const prj = await db.Project.findByPk(projectId);
+  return prj !== null && prj.isPrivate === false;
 };
 
 /**
- * Returns a promise that resolves to an array that contains
- * the usernames of the ownerSet of the project.
- * @param projectId the id of the project
- * @returns a promise that resovles to an array of usernames
+ * Returns the usernames of the owners of a project, [] if the project doesn't exist.
+ * @param projectId
+ * @returns {Promise<string[]>}
  */
-const getProjectOwners = function (projectId) {
-  return db.Project.findOne({
+const getProjectOwners = async (projectId) => {
+  const prj = await db.Project.findOne({
     where: { id: projectId },
     include: [{ model: db.User, as: 'ownerSet', attributes: ['username'] }],
-  }).then(function (prj) {
-    var result = [];
-    var owners = prj.ownerSet;
-
-    for (var i = 0; i < owners.length; i++) {
-      result.push(owners[i].username);
-    }
-
-    return result;
   });
+  return prj ? prj.ownerSet.map((owner) => owner.username) : [];
 };
 
 /**
- * Returns a promise that resolves to an array that contains
- * the usernames of the userSet of the project.
- * @param projectId the id of the project
- * @returns a promise that resovles to an array of usernames
+ * Returns the usernames of the users of a project, [] if the project doesn't exist.
+ * @param projectId
+ * @returns {Promise<string[]>}
  */
-const getProjectUsers = function (projectId) {
-  return db.Project.findOne({
+const getProjectUsers = async (projectId) => {
+  const prj = await db.Project.findOne({
     where: { id: projectId },
     include: [{ model: db.User, as: 'userSet', attributes: ['username'] }],
-  }).then(function (prj) {
-    var result = [];
-
-    var users = prj.userSet;
-    for (var i = 0; i < users.length; i++) {
-      result.push(users[i].username);
-    }
-
-    return result;
   });
+  return prj ? prj.userSet.map((user) => user.username) : [];
 };
 
 /**
- * @description Returns a promise that resolves to true if given user is owner of given project.
- * @param projectId the id of the project to check
- * @param username the name of the user whom to check for ownership
- * @returns {*|Promise} resolves to true if user is an owner of the project
+ * Returns true if the given user is an owner of the given project.
+ * @param projectId
+ * @param username
+ * @returns {Promise<boolean>}
  */
-const isProjectOwner = function (projectId, username) {
-  return getProjectOwners(projectId).then(function (ownerArray) {
-    var isOwner = ownerArray.some(function (element, index, array) {
-      return element === username;
-    });
-
-    return isOwner;
-  });
+const isProjectOwner = async (projectId, username) => {
+  const owners = await getProjectOwners(projectId);
+  return owners.includes(username);
 };
 
 /**
- * @description Returns a promise that resolves to true if the user with given username is a user of given project.
- * @param projectId the id of the project to check
- * @param username the name of the user whom to check
- * @returns {*|Promise} resolves to true if user is a valid user of the project
+ * Returns true if the given user is a user of the given project.
+ * @param projectId
+ * @param username
+ * @returns {Promise<boolean>}
  */
-const isProjectUser = function (projectId, username) {
-  return getProjectUsers(projectId).then(function (userArray) {
-    var isUser = userArray.some(function (element, index, array) {
-      return element === username;
-    });
-
-    return isUser;
-  });
+const isProjectUser = async (projectId, username) => {
+  const users = await getProjectUsers(projectId);
+  return users.includes(username);
 };
 
 /**
- * Add new files and associate them with a project.
- * @param fileArray an array of files where each file contains the data necessary for creating an new file
+ * Adds new files to a project.
+ * @param fileArray the files to create
  * @param project the project to update
  * @param transaction the transaction of the save
- * @returns a promise that resolves when all the new files have been created and added the project
+ * @returns {Promise<Model[]>}
  */
-const addNewFiles = function (fileArray, project, transaction) {
-  return db.File.bulkCreate(
+const addNewFiles = async (fileArray, project, transaction) =>
+  db.File.bulkCreate(
     fileArray.map((data) => ({
       filename: data.filename,
       path: data.path,
@@ -140,20 +105,17 @@ const addNewFiles = function (fileArray, project, transaction) {
     })),
     { transaction },
   );
-};
 
 /**
- * Updates files that are associated with a project.
- * @param fileArray an array of files where each file contains the data necessary for updateing a file.
- * Each file must have an 'id' property that relates to the database id of the file that should be updated.
+ * Updates files of a project; files of other projects are skipped.
+ * @param fileArray the files to update, each with the database 'id' of the file
  * @param project the project to update
  * @param transaction the transaction of the save
- * @returns a promise that resolves when all the files have been updated
+ * @returns {Promise<void>}
  */
-const updateExistingFiles = async function (fileArray, project, transaction) {
-  // one after another, a failed query must not leave others running in a rolled back transaction
+const updateExistingFiles = async (fileArray, project, transaction) => {
+  // one after another in the transaction
   for (const data of fileArray) {
-    // Only files of this project
     const file = await db.File.findOne({ where: { id: data.id, ProjectId: project.id }, transaction });
     if (!file) continue;
 
@@ -174,23 +136,28 @@ const updateExistingFiles = async function (fileArray, project, transaction) {
 };
 
 /**
- * Deletes files from a project.
- * @param fileIdsToDelete an array with the ids of the files that should be deleted
+ * Deletes files of a project; files of other projects are skipped.
+ * @param fileIdsToDelete the ids of the files to delete
  * @param project the project to which the files belong
  * @param transaction the transaction of the save
- * @returns {*|Promise} a promise that resolves once the files are deleted
+ * @returns {Promise<number>} the number of deleted files
  */
-const removeFilesFromProject = function (fileIdsToDelete, project, transaction) {
-  // delete all the files that the user deleted
-  return db.File.destroy({ where: { id: fileIdsToDelete }, transaction });
-};
+const removeFilesFromProject = async (fileIdsToDelete, project, transaction) =>
+  db.File.destroy({ where: { id: fileIdsToDelete, ProjectId: project.id }, transaction });
 
 /**
- * Gets the project description and sample solution for a project (used for AI prompts).
- * @param projectId the project id for which to retrieve the files
- * @returns {*|Promise}
+ * Text of an HTML file without the tags
+ * @param content
  */
-const getProjectFiles = async function (projectId) {
+const stripHtml = (content) => (content ?? '').replace(/(<([^>]+)>)/gi, '');
+
+/**
+ * Returns the project description, the sample solution and the content of the static files of a project
+ * (for AI prompts), each with a default text if there's none.
+ * @param projectId
+ * @returns {Promise<{description: string, solution: string, staticFiles: string}>}
+ */
+const getProjectFiles = async (projectId) => {
   const project = await db.Project.findOne({
     where: { id: projectId },
     attributes: ['id'],
@@ -198,8 +165,7 @@ const getProjectFiles = async function (projectId) {
       {
         model: db.File,
         as: 'fileSet',
-        where: { ProjectId: projectId },
-        attributes: ['id', 'filename', 'path', 'content', 'isHidden', 'isStatic', 'ProjectId'],
+        attributes: ['id', 'filename', 'path', 'content', 'isFolder', 'isHidden', 'isStatic', 'ProjectId'],
         required: false,
       },
     ],
@@ -209,88 +175,60 @@ const getProjectFiles = async function (projectId) {
     throw new Error('Project not found');
   }
 
-  const result = {
-    description: 'No project description available',
-    solution: 'No sample solution available',
-    staticFiles: 'No static files available',
-  };
-
-  // get project description and sample solution
-  if (project.fileSet && project.fileSet.length > 0) {
-    project.fileSet.forEach((file) => {
-      if (file.filename === 'projectDescription.html') {
-        // remove HTML tags
-        result.description = file.content.replace(/(<([^>]+)>)/gi, '');
-      } else if (file.filename === 'sampleSolution.html') {
-        // remove HTML tags
-        result.solution = file.content.replace(/(<([^>]+)>)/gi, '');
-      }
-    });
-  }
-
-  // get static files
-  const staticFiles = project.fileSet.filter((file) => file.isStatic);
-  if (staticFiles.length > 0) {
-    staticFiles.forEach((file) => {
-      result.staticFiles += file.content + '\n';
-    });
-  }
-
-  return result;
-};
-
-/**
- * Returns a promise that resolves into an array containing all the project's hidden files.
- * @param {number} projectId the id of the project for which to retrieve the files.
- * @param {boolean} includeHiddenFolders if true, hidden folders are included, otherwise only hidden files are returned
- * @returns {*|Promise} a promise
- */
-const getAllHiddenFilesOfProject = function (projectId, includeHiddenFolders) {
-  // we certainly only want files or folders that are hidden
-  var queryConstraint = {
-    isHidden: true,
-  };
-
-  // depending on the argument, we only return hidden files but not hidden folders
-  if (!includeHiddenFolders) {
-    queryConstraint.isFolder = false;
-  }
-
-  return db.Project.findAll(
-    // note: need to use findAll again because of the 'where' in the include; it's a bug in sequelize
-    {
-      where: { id: projectId },
-      include: [{ model: db.File, as: 'fileSet', where: queryConstraint }],
-    },
-  ).then(function (prj) {
-    // prj might have length 0 if the project has no hidden files
-    if (prj.length === 0) {
-      return [];
-    } else {
-      return prj[0].fileSet; // return the array that contains the hidden files as elements
+  let description = '';
+  let solution = '';
+  for (const file of project.fileSet) {
+    if (file.filename === 'projectDescription.html') {
+      description = stripHtml(file.content);
+    } else if (file.filename === 'sampleSolution.html') {
+      solution = stripHtml(file.content);
     }
-  });
-};
-
-const getAllStaticFilesOfProject = async function (projectId) {
-  const staticFiles = await db.File.findAll({ where: { projectId: projectId, isStatic: 1 } });
-  if (!staticFiles) {
-    throw new Error('No static files found for the given project.');
   }
-  return staticFiles;
+  const staticFiles = project.fileSet
+    .filter((file) => file.isStatic && !file.isFolder)
+    .map((file) => file.content + '\n')
+    .join('');
+
+  return {
+    description: description.trim() ? description : 'No project description available',
+    solution: solution.trim() ? solution : 'No sample solution available',
+    staticFiles: staticFiles.trim() ? staticFiles : 'No static files available',
+  };
 };
 
 /**
- * Returns the content of all files the user can change: from the saved version,
- * without one from the project (not the hidden files)
- * @param {string} userId the id of the current logged in user
+ * Returns the hidden files of a project.
+ * @param {number} projectId
+ * @param {boolean} includeHiddenFolders if true, hidden folders are included, otherwise only hidden files are returned
+ * @returns {Promise<Model[]>}
+ */
+const getAllHiddenFilesOfProject = async (projectId, includeHiddenFolders) => {
+  const where = { ProjectId: projectId, isHidden: true };
+  if (!includeHiddenFolders) {
+    where.isFolder = false;
+  }
+  return db.File.findAll({ where });
+};
+
+/**
+ * Returns the static files of a project (without folders).
+ * @param projectId
+ * @returns {Promise<Model[]>}
+ */
+const getAllStaticFilesOfProject = async (projectId) =>
+  db.File.findAll({ where: { ProjectId: projectId, isStatic: true, isFolder: false } });
+
+/**
+ * Returns the content of all files the user can change (not hidden, static or folders):
+ * from the saved version, or from the project if there's none
+ * @param {number} userId the id of the current logged in user
  * @param {number|null} courseId the id of the course of the saved version, null for none
  * @param {number} projectId the id of the project for which to retrieve the files.
- * @returns {Promise<string>} the content of the changable user files
+ * @returns {Promise<string>} the content of the changeable user files
  */
-const getAllChangeableUserFiles = async function (userId, courseId, projectId) {
+const getAllChangeableUserFiles = async (userId, courseId, projectId) => {
   const userProject = await db.UserProject.findOne({
-    where: { courseId: courseId, projectId: projectId, userId: userId },
+    where: { courseId, projectId, userId },
     attributes: ['files'],
   });
   const files = userProject
@@ -309,220 +247,132 @@ const getAllChangeableUserFiles = async function (userId, courseId, projectId) {
 /**
  * Returns the files users cannot change: hidden and static files and the project config.
  * @param projectId
+ * @returns {Promise<Model[]>}
  */
-const getProtectedFilesOfProject = function (projectId) {
-  return db.File.findAll({
+const getProtectedFilesOfProject = async (projectId) =>
+  db.File.findAll({
     where: {
       ProjectId: projectId,
       isFolder: false,
       [Op.or]: [{ isHidden: true }, { isStatic: true }, { path: 'Root', filename: 'codeboard.json' }],
     },
   });
-};
 
 /**
  * Combines the files sent by a user with the protected project files; the project version always wins.
  * @param protectedFiles files from getProtectedFilesOfProject
  * @param userFiles the files sent by the user, as {filename: 'path/name', content}
- * @return {*} array of files in the form {'filename':'xx', 'content':'yy'}
+ * @returns {Object[]} files in the form {filename: 'path/name', content}
  */
-const getCombinedFiles = function (protectedFiles, userFiles) {
+const getCombinedFiles = (protectedFiles, userFiles) => {
   const projectFiles = protectedFiles
     .filter((file) => !file.isFolder)
     .map((file) => ({ filename: file.path + '/' + file.filename, content: file.content }));
 
-  // Users never provide the config, even if the project has none
+  // users never provide the config, even if the project has none
   const protectedNames = new Set(['Root/codeboard.json', ...projectFiles.map((file) => file.filename)]);
 
   return (userFiles ?? []).filter((file) => !protectedNames.has(file.filename)).concat(projectFiles);
 };
 
 /**
- * Given an input string, the function checks if the string has
- * test-result pattern like '<!--@test=0;0;0;-->' and returns the
- * a new string that has the input without the pattern in front.
- * @param input some string, typcially generated by running a user program
+ * Returns the input without the test result string ('<!--@test=0;0;0;-->') at its end and its beginning.
+ * @param input some string, typically generated by running a user program
+ * @returns {string}
  */
-const removeTestResult = function (input) {
-  var _result = input;
+const removeTestResult = (input) => {
+  let result = input;
 
-  // first we check for the result-string at the end
-
-  // pattern to search for a result string at the end of the input
-  var _endPattern = /<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->\n*$/;
-  // check for a match
-  var _endMatch = input.match(_endPattern); // will be null if not match is found
-
-  if (_endMatch !== null) {
-    // found a result string; get the length and remove it from the result
-    _result = _result.slice(0, -_endMatch[0].length);
+  const endMatch = input.match(/<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->\n*$/);
+  if (endMatch !== null) {
+    result = result.slice(0, -endMatch[0].length);
   }
 
-  // next we check for the result-string at the beginning
-
-  // the pattern to check in the beginning
-  var _beginPattern = /^<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->/;
-  // check for a match
-  var _beginMatch = input.match(_beginPattern);
-
-  if (_beginMatch !== null) {
-    // found a result string at the beginning of the input
-    _result = _result.slice(_beginMatch[0].length);
-  }
-
-  return _result;
-};
-
-/**
- * Extracts the results 0,0,0 from a string that start with with the pattern '<!--@test=0;0;0;-->'
- * @param input the string that from which to extract the results
- * @return {*} an array that contains the results or an empty array if the pattern can't be found
- */
-const extractTestResult = function (input) {
-  /** Helper function to extract the grades from a result string */
-  var getResultArray = function (resultString) {
-    // remove the prefix part (<!--@test=) and the postfix part (-->)
-    var _resultString = resultString.substring(10, resultString.length - 3);
-    // return the array with the individual grades
-    return _resultString.split(';');
-  };
-
-  // pattern to search for a result string at the end of the input
-  var _endPattern = /<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->(\r\n|\n)*$/;
-  // check for a match
-  var _endMatch = input.match(_endPattern); // will be null if not match is found
-
-  if (_endMatch !== null) {
-    // found a result string, extract the grade and test results and return as array
-    return getResultArray(_endMatch[0]);
-  } else {
-    // there was no result string at the end; for legacy reasons we now check at the beginning of input string
-    // NOTE: this 'else' part could be deleted if all projects have the result string at the end
-
-    // the pattern to check in the beginning
-    var _beginPattern = /^<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->/;
-    // check for a match
-    var _beginMatch = input.match(_beginPattern);
-
-    if (_beginMatch !== null) {
-      // found a result string at the beginning of the input
-      return getResultArray(_beginMatch[0]);
-    }
-  }
-
-  // found no matches for a result string, thus return an empty array
-  return [];
-};
-
-/**
- * Given a full description the function returnes a shortened version.
- * @param fullProjectDescription the full description string (if null, the function returns an empty string).
- * @param shortLength the length of the shortened version
- * @return {String} the shortened description
- */
-const getShortProjectDescription = function (fullProjectDescription, shortLength) {
-  // if the description we got is null, we return an empty string; otherwise
-  // we might return the full description, especially if it's shorter than 'shortLength'
-  var result = fullProjectDescription === null ? '' : fullProjectDescription;
-
-  // if the project has a description, we might have to modify it to be short enough
-  if (fullProjectDescription !== null && fullProjectDescription.length > shortLength) {
-    // the description is too long so we first cut it down to 250 characters
-    result = fullProjectDescription.substring(0, shortLength - 1);
-    // next, we try to find the last space character
-    var lastSpace = result.lastIndexOf(' ');
-    // now we shorten the string until that character so we don't have dangling words
-    result = result.substring(0, lastSpace) + ' ...';
+  const beginMatch = input.match(beginResultPattern);
+  if (beginMatch !== null) {
+    result = result.slice(beginMatch[0].length);
   }
 
   return result;
 };
 
 /**
- * Returns a submission if the requested user has successfully submitted his code.
- * @param prjId the id of the project
- * @param usrId the id of the requested user
- * @param crsId the id of the course
- * @return {String} the shortened description
+ * Extracts the results ['0', '0', '0'] of the test result string '<!--@test=0;0;0;-->' at the end of the input,
+ * or else at its beginning (legacy).
+ * @param input
+ * @returns {string[]} the results, [] if there's no test result string
  */
-const checkSubmission = async function (prjId, usrId, crsId) {
-  const hasSubmission = await db.Submission.findOne({
-    where: { projectId: prjId, userId: usrId, testResult: 1, courseId: crsId },
-  });
+const extractTestResult = (input) => {
+  // without the prefix '<!--@test=' and the postfix '-->'
+  const getResultArray = (resultString) => resultString.substring(10, resultString.length - 3).split(';');
 
-  return hasSubmission;
+  const endMatch = input.match(/<!--@test=\d*(\.\d+)?;\d*(\.\d+)?;\d*(\.\d+)?;?-->(\r\n|\n)*$/);
+  if (endMatch !== null) {
+    return getResultArray(endMatch[0]);
+  }
+
+  const beginMatch = input.match(beginResultPattern);
+  if (beginMatch !== null) {
+    return getResultArray(beginMatch[0]);
+  }
+
+  return [];
 };
 
 /**
- *
- * @param _fileArray
- * @return {{fileSet: *, lastUId: number}}
+ * Returns a submission of the user for the project in the course that passed all tests, null if there's none.
+ * @param prjId the id of the project
+ * @param usrId the id of the user
+ * @param crsId the id of the course
+ * @returns {Promise<Model|null>}
  */
-const recalculateUniqueIds = function (_fileArray) {
-  var fileArray = _fileArray;
-
-  var pathToIdMap = {};
-
-  var uniqueId = 1;
-
-  pathToIdMap[''] = -1;
-  pathToIdMap['Root'] = 0;
-
-  // first, we need to sort the fileArray by the number of occurrences of '/' in the path
-  // any sub-folder must have a higher uniqueId than it's parent-folder; that's an assumption by the ProjectFactory
-  fileArray.sort(function compare(a, b) {
-    var countA = (a.path.match(/\//g) || []).length;
-    var countB = (b.path.match(/\//g) || []).length;
-
-    if (countA < countB)
-      //a is less than b by some ordering criterion
-      return -1;
-    if (countA > countB)
-      //a is greater than b by the ordering criterion)
-      return 1;
-    // a must be equal to b
-    return 0;
+const checkSubmission = async (prjId, usrId, crsId) =>
+  db.Submission.findOne({
+    where: { projectId: prjId, userId: usrId, testResult: 1, courseId: crsId },
   });
 
-  for (var i = 0; i < fileArray.length; i++) {
-    if (fileArray[i].isFolder && fileArray[i].path.length > 0) {
-      // give the folder a uniqueId
-      fileArray[i].uniqueId = uniqueId;
+/**
+ * Gives the files new uniqueIds and parentUIds: folders first (by depth), then the files.
+ * Sorts the given array.
+ * @param fileArray files with path, filename and isFolder; the root folder has the uniqueId 0
+ * @returns {{fileSet: Object[], lastUId: number}}
+ */
+const recalculateUniqueIds = (fileArray) => {
+  const pathToIdMap = { '': -1, Root: 0 };
+  let uniqueId = 1;
 
-      // how the path of the folder maps to the uniqueId
-      pathToIdMap[fileArray[i].path + '/' + fileArray[i].filename] = uniqueId;
+  // sub-folders after their parent folder (ProjectFactory)
+  const depth = (file) => (file.path.match(/\//g) || []).length;
+  fileArray.sort((a, b) => depth(a) - depth(b));
 
-      // increase the uniqueId
+  for (const file of fileArray) {
+    if (file.isFolder && file.path.length > 0) {
+      file.uniqueId = uniqueId;
+      pathToIdMap[file.path + '/' + file.filename] = uniqueId;
       uniqueId++;
     }
   }
 
-  // at this point, all folders have a uniqueId and we can look it up based on the path
-
-  for (var i = 0; i < fileArray.length; i++) {
-    if (!fileArray[i].isFolder) {
-      // we're looking at a file; need to give it a uniqueId
-      fileArray[i].uniqueId = uniqueId;
-
-      // increase the uniqueId
+  for (const file of fileArray) {
+    if (!file.isFolder) {
+      file.uniqueId = uniqueId;
       uniqueId++;
     }
 
-    if (fileArray[i].uniqueId !== 0) {
-      // don't set the parentUId for the root folder (root folder has no empty path and parentUId of -1)
-      fileArray[i].parentUId = pathToIdMap[fileArray[i].path];
+    // not for the root folder
+    if (file.uniqueId !== 0) {
+      file.parentUId = pathToIdMap[file.path];
     }
   }
 
   return { fileSet: fileArray, lastUId: uniqueId };
 };
 
-// export the service functions
 /**
  * Returns the parsed Root/codeboard.json of a project, {} if it's missing or invalid.
  * @param projectId
  */
-const getProjectConfig = async function (projectId) {
+const getProjectConfig = async (projectId) => {
   const configFile = await db.File.findOne({
     where: { ProjectId: projectId, path: 'Root', filename: 'codeboard.json', isFolder: false },
     attributes: ['content'],
@@ -534,6 +384,10 @@ const getProjectConfig = async function (projectId) {
   }
 };
 
+/**
+ * True for the project config Root/codeboard.json
+ * @param file
+ */
 const isConfigFile = (file) => file.path === 'Root' && file.filename === 'codeboard.json' && !file.isFolder;
 
 /**
@@ -542,7 +396,7 @@ const isConfigFile = (file) => file.path === 'Root' && file.filename === 'codebo
  * @param content the content of codeboard.json
  * @returns {string}
  */
-const filterConfigForUsers = function (content) {
+const filterConfigForUsers = (content) => {
   let config;
   try {
     config = JSON.parse(content);
@@ -567,7 +421,7 @@ const filterConfigForUsers = function (content) {
  * @param courseId the course of the request (checked by the caller) or null
  * @param action
  */
-const isActionHidden = async function (projectId, config, courseId, action) {
+const isActionHidden = async (projectId, config, courseId, action) => {
   let courseIds = [courseId];
   if (courseId === null) {
     const project = await db.Project.findByPk(projectId, {
@@ -584,7 +438,8 @@ const isActionHidden = async function (projectId, config, courseId, action) {
     ...courseOptions.flatMap((courseOption) => courseOption.value?.split('|') ?? []),
     ...[].concat(config.userDisabledActions ?? []),
   ];
-  return disabled.includes(action) && ![].concat(config.userEnabledActions ?? []).includes(action);
+  const isEnabled = [].concat(config.userEnabledActions ?? []).includes(action);
+  return disabled.includes(action) && !isEnabled;
 };
 
 module.exports = {
@@ -594,8 +449,6 @@ module.exports = {
   isActionHidden,
   isValidProjectId,
   isPublicProject,
-  getProjectOwners,
-  getProjectUsers,
   isProjectOwner,
   isProjectUser,
   addNewFiles,
@@ -609,7 +462,6 @@ module.exports = {
   extractTestResult,
   getProtectedFilesOfProject,
   getCombinedFiles,
-  getShortProjectDescription,
   checkSubmission,
   recalculateUniqueIds,
 };

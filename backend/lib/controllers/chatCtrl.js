@@ -1,12 +1,11 @@
+'use strict';
+
 /**
- * Todo: ChatLine Service verwenden anstatt alles direkt hier zu definieren..
- *
+ * Controller for the chat of a project.
  *
  * @author Janick Michot
  * @date 27.12.2019
  */
-
-'use strict';
 
 const db = require('../models');
 const chatSrv = require('../services/chatSrv.js');
@@ -19,17 +18,17 @@ const userSrv = require('../services/userSrv.js');
  * @param req req.body.message the answer as plain text
  * @param res
  */
-const addChatLine = async function (req, res) {
+const addChatLine = async (req, res) => {
   const { username, projectId } = req.params;
   const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
-  if (!message) return res.status(400).json({ msg: 'The answer is empty.' });
+  if (!message) return res.status(400).json({ message: 'The answer is empty.' });
 
   try {
     const user = await userSrv.getUser(username);
     const helpRequest = user
       ? await db.HelpRequest.findOne({ where: { projectId, userId: user.id }, order: [['createdAt', 'DESC']] })
       : null;
-    if (!helpRequest) return res.status(404).json({ msg: 'The user has no help request for this project.' });
+    if (!helpRequest) return res.status(404).json({ message: 'The user has no help request for this project.' });
 
     await db.HelpRequest.update(
       { status: 'answered' },
@@ -41,33 +40,30 @@ const addChatLine = async function (req, res) {
       messageType: 'helpRequestAnswer',
       helpRequestId: helpRequest.id,
     });
-    if (!chatLine) throw new Error('The answer could not be stored.');
 
     res.status(200).json(chatLine);
   } catch (err) {
     console.log(err);
-    res.status(500).json({ msg: 'Error while sending the answer.' });
+    res.status(500).json({ message: 'Error while sending the answer.' });
   }
 };
 
 /**
- * Function to retrieve all chat messages for a certain user and project
+ * Returns all chat lines of a user and project
  * @param req
  * @param res
  */
-const getChatHistory = function (req, res) {
-  chatSrv
-    .getChatLines(req.params.username, req.params.projectId)
-    .then(function (chatLines) {
-      res.status(200).json({ data: chatLines });
-    })
-    .catch(function (error) {
-      console.log(error);
-      res.status(500).json(error);
-    });
+const getChatHistory = async (req, res) => {
+  try {
+    const chatLines = await chatSrv.getChatLines(req.params.username, req.params.projectId);
+    res.status(200).json({ data: chatLines });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({ message: 'Error while loading the chat.' });
+  }
 };
 
 module.exports = {
-  addChatLine: addChatLine,
-  getChatHistory: getChatHistory,
+  addChatLine,
+  getChatHistory,
 };

@@ -4,22 +4,22 @@
  * The ORM model of course
  */
 
-module.exports = function (sequelize, DataTypes) {
-  var Course = sequelize.define('Course', {
-    // the name of the project
+module.exports = (sequelize, DataTypes) => {
+  const Course = sequelize.define('Course', {
+    // the name of the course
     coursename: DataTypes.STRING,
 
-    // the description of the project
+    // the description of the course
     description: DataTypes.TEXT,
 
-    // the moodle identification for this course
+    // the Moodle identification of the course
     contextId: {
       type: DataTypes.STRING,
       unique: true,
     },
   });
 
-  Course.associate = function (models) {
+  Course.associate = (models) => {
     Course.belongsToMany(models.User, { as: 'courseOwnerSet', through: 'CourseOwners' });
     Course.belongsToMany(models.User, { as: 'courseUserSet', through: 'CourseUsers' });
     Course.belongsToMany(models.Project, { as: 'projectSet', through: 'CourseProjects' });

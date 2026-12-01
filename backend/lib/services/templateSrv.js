@@ -5,60 +5,46 @@
  * needed to creating a new template project.
  */
 
+'use strict';
+
 const db = require('../models');
-const Promise = require('bluebird');
 
 /**
- * Returns an array promises where each promise relates to a file that's been created for the project.
- * @param templateFiles the template files that are used to create new files
- * @returns {*} an array of promises
+ * Creates the files of a new project from the template of its language (e.g. Java), all or none.
+ * The caller adds them to the project.
+ * @param language the programming language of the project
+ * @returns {Promise<Model[]>} the created files
  */
-const createFilesFromTemplateFiles = function (templateFiles) {
-  /* the result is an array of promisses */
-  var result = [];
-
-  var fileArray = templateFiles.dataValues.fileSet;
-
-  for (var i in fileArray) {
-    var promise = db.File.create({
-      filename: fileArray[i].filename,
-      path: fileArray[i].path,
-      uniqueId: fileArray[i].uniqueId,
-      parentUId: fileArray[i].parentUId,
-      isFolder: fileArray[i].isFolder,
-      content: fileArray[i].content,
-      isHidden: fileArray[i].isHidden,
-      isStatic: fileArray[i].isStatic,
-    });
-
-    result.push(promise);
+const createProjectFromTemplate = async (language) => {
+  const templatePrj = await db.TemplateProject.findOne({
+    where: { language },
+    include: [{ model: db.TemplateFile, as: 'fileSet' }],
+  });
+  if (!templatePrj) {
+    throw new Error('No template for the language ' + language);
   }
 
-  return Promise.all(result);
-};
-
-/**
- * Creates a new project with the given parameters.
- * The new project is bootstrapped using the template that was defined for the language (e.g. Eiffel).
- * @param language the programming language of the project
- */
-const createProjectFromTemplate = function (language) {
-  return db.TemplateProject.findOne({
-    where: { language: language },
-    include: [
-      {
-        model: db.TemplateFile,
-        as: 'fileSet',
-      },
-    ],
-  })
-    .then(function (templatePrj) {
-      console.log('createFilesFromTemplateFiles');
-      return createFilesFromTemplateFiles(templatePrj);
-    })
-    .catch(function (err) {
-      return -1;
-    });
+  return db.sequelize.transaction(async (transaction) => {
+    const files = [];
+    // one after another in the transaction
+    for (const file of templatePrj.fileSet) {
+      const newFile = await db.File.create(
+        {
+          filename: file.filename,
+          path: file.path,
+          uniqueId: file.uniqueId,
+          parentUId: file.parentUId,
+          isFolder: file.isFolder,
+          content: file.content,
+          isHidden: file.isHidden,
+          isStatic: file.isStatic,
+        },
+        { transaction },
+      );
+      files.push(newFile);
+    }
+    return files;
+  });
 };
 
 module.exports = {

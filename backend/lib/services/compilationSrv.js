@@ -1,7 +1,6 @@
 /**
  * Service used to compile a project.
- * The primary use of this service is to store the users version.
- * on compilation errors. This data is then used in the context of an students work
+ * Besides compiling, it stores the user's version on compilation errors. This data is used
  * to evaluate and develop improved automatic assistance.
  *
  * @author Janick Michot
@@ -11,87 +10,64 @@
 'use strict';
 
 const { CompilationError } = require('../models');
-const projectSrv = require('./projectSrv');
-const mantraSrv = require('./mantraSrv');
+const projectSrv = require('./projectSrv.js');
+const mantraSrv = require('./mantraSrv.js');
 const config = require('../config/config.js');
 
 /**
- * Saves the input together with the corresponding output to the database.
- * This function is called if a compilation error occurs.
- * We store the hidden files to guarantee the user version is exactly as it was when a student submitted
+ * Stores a compilation error with the user files and the hidden files of the project,
+ * so the user version is exactly as it was when the student compiled.
  *
- * @param userId
  * @param projectId
+ * @param userId
  * @param courseId
- * @param filesInDefaultFormat
- * @param output
+ * @param filesInDefaultFormat the files of the compilation
+ * @param output the output of the compiler
+ * @returns {Promise<Model>}
  */
-const createCompilationError = async function (projectId, userId, courseId, filesInDefaultFormat = [], output) {
-  // get all non-hidden files (static is ok)
+const createCompilationError = async (projectId, userId, courseId, filesInDefaultFormat = [], output) => {
+  // non-hidden files (static is ok)
   const userFilesDump = filesInDefaultFormat
     .filter((file) => !file.isFolder && !file.isHidden)
     .map((file) => ({ filename: file.path + '/' + file.filename, content: file.content }));
 
-  // the hidden files always come from the project
+  // hidden files from the project
   const hiddenFileSet = await projectSrv.getAllHiddenFilesOfProject(projectId, false);
   return CompilationError.create({
     output: JSON.stringify(output),
     userFilesDump: JSON.stringify(userFilesDump),
     hiddenFilesDump: JSON.stringify(hiddenFileSet),
-    projectId: projectId,
-    userId: userId,
-    courseId: courseId,
+    projectId,
+    userId,
+    courseId,
     responseMessage: '',
   });
 };
 
 /**
- * This method defines what happens when a compilation error occurs (test-button => action: "compile").
- * At the moment this method is only used for compilations without websocket. So. data.stream = false todo
- * The error is stored (storeCompilationErrors); the IDE asks the AI routes for an explanation.
- *
- * @param aCompilationError
+ * Compiles a project with Mantra. A compilation error of a test (test button, no stream) is stored
+ * (config.storeCompilationErrors) and its id added as compilationErrorId; a failed store is only logged.
  * @param data
+ * @returns {Promise<Object>} the result of Mantra
  */
-const onCompilationError = async function (aCompilationError, data) {
-  if (!aCompilationError.compilationError) return aCompilationError;
-
-  if (config.storeCompilationErrors) {
+const compile = async (data) => {
+  const compResult = await mantraSrv.executeCommand(data);
+  const isTestCompilationError = compResult.compilationError && data.stream === false;
+  if (isTestCompilationError && config.storeCompilationErrors) {
     try {
       const compilationError = await createCompilationError(
         data.projectId,
         data.userId,
         data.courseId,
         data.filesInDefaultFormat,
-        aCompilationError.output,
+        compResult.output,
       );
-      aCompilationError.compilationErrorId = compilationError.id;
+      compResult.compilationErrorId = compilationError.id;
     } catch (err) {
-      console.log('Error while storing the compilation error: ' + err);
+      console.log('Error while storing the compilation error:', err);
     }
   }
-
-  return aCompilationError;
-};
-
-/**
- * Compile project by calling the mantra srv.
- * This function should not change the compile result.
- * Additional functions are or can be implemented here.
- * @param data
- */
-const compile = function (data) {
-  return mantraSrv.compile(data).then(function (compResult) {
-    // this condition is only true for tests (test-button) with compilation errors
-    if (compResult.compilationError && data.stream === false) {
-      // without the help message, the compilation result is still valid
-      return onCompilationError(compResult, data).catch(function (err) {
-        console.log(err);
-        return compResult;
-      });
-    }
-    return compResult;
-  });
+  return compResult;
 };
 
 module.exports = {

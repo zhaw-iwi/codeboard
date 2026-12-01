@@ -1,34 +1,34 @@
 'use strict';
 
-var fs = require('fs');
-var path = require('path');
+const fs = require('fs');
+const path = require('path');
 
-// Load backend/.env
-var envFile = path.join(__dirname, '../../.env');
+// backend/.env
+const envFile = path.join(__dirname, '../../.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
-// Set default node environment to development
-var env = (process.env.NODE_ENV = process.env.NODE_ENV || 'development');
-var isTest = env === 'test';
+process.env.NODE_ENV ||= 'development';
+const env = process.env.NODE_ENV;
+const isTest = env === 'test';
 
-// path to the backend folder
-var rootPath = path.join(__dirname, '../..');
+// the backend folder
+const rootPath = path.join(__dirname, '../..');
 
 module.exports = {
-  env: env,
+  env,
 
   // the port on which Codeboard runs
   port: process.env.PORT || 3000,
 
-  // host name (used to authenticate lti requests)
+  // public url of Codeboard (used to verify the signature of LTI requests)
   host: process.env.HOST || 'http://localhost',
 
-  // listenHost is used to specify which calls the application listens on
+  // address the server listens on (production)
   listenHost: process.env.LISTEN_HOST || '0.0.0.0',
 
   root: rootPath,
 
-  // folder for uploaded images
+  // static files and uploaded images
   envFolder: 'public',
 
   // template projects
@@ -43,7 +43,9 @@ module.exports = {
   },
 
   mongo: {
-    uri: isTest ? 'mongodb://localhost/codeboardLogs-test' : process.env.MONGO_DB_URI || 'mongodb://localhost:27017/cobo_stats',
+    uri: isTest
+      ? 'mongodb://localhost/codeboardLogs-test'
+      : process.env.MONGO_DB_URI || 'mongodb://localhost:27017/cobo_stats',
     options: {
       user: process.env.MONGO_DB_USER,
       pass: process.env.MONGO_DB_PASSWORD,
@@ -51,7 +53,7 @@ module.exports = {
   },
 
   codeboard: {
-    // protocol and hostname that's presented when announcing a WebSocket address (e.g. to connect to a container)
+    // WebSocket address announced to the browser (e.g. to connect to a container)
     wsHostname: process.env.WS_HOSTNAME || 'ws://localhost:9000',
   },
 
@@ -70,37 +72,37 @@ module.exports = {
     port: 9091,
   },
 
-  // Tara is our tool service; might be the same physical server as Mantra
+  // settings of the Tara tool service
   tara: {
     url: 'http://127.0.0.1',
     port: 9090,
   },
 
-  // configuration for session (auth) data
+  // login sessions
   sessionSettings: {
     uri: process.env.SESSION_STORE_URI || 'mongodb://localhost:27017/cobo_sessions',
     cookieName: 'codeboard',
     secret: process.env.SESSION_SECRET,
   },
 
-  // avatar settings
+  // bot user of the chat
   avatarSettings: {
     name: 'Roby',
     email: 'roby@zhaw.ch',
   },
 
-  // admin user
+  // admin user, created at startup
   admin: {
     email: process.env.ADMIN_EMAIL,
     password: process.env.ADMIN_PASSWORD,
   },
 
-  // the url for the compilation error service (students work)
+  // compilation error service
   compilationErrorSrv: 'http://localhost:80/api/getCompilationErrorMessage',
 
   storeCompilationErrors: false,
 
-  // azure gpt-4 instance
+  // Azure OpenAI deployment
   gpt: {
     openaiAPIKey: process.env.OPENAI_API_KEY,
     endpoint: process.env.OPENAI_DEPLOYMENT_ENDPOINT,

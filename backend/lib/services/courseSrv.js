@@ -2,65 +2,48 @@
  * Created by mict on 10/28/20.
  *
  * This service module provides a number of utility functions for courses. Many of
- * them are perform database operations.
+ * them perform database operations.
  */
 
 'use strict';
 
-const { Course, User, Project } = require('../models');
-const db = require('../models');
+const { Course, CourseOption, User, Project } = require('../models');
 
 /**
- * Returns a promise that resolves to an array that contains
- * the usernames of the courseOwnerSet of the course.
+ * Returns the owners of a course as users {id, username}, [] if the course doesn't exist.
  * @param courseId
- * @returns {Promise<[]>}
+ * @returns {Promise<Model[]>}
  */
-let getCourseOwners = function (courseId) {
-  return Course.findByPk(courseId, {
+const getCourseOwners = async (courseId) => {
+  const course = await Course.findByPk(courseId, {
     include: [{ model: User, as: 'courseOwnerSet', attributes: ['id', 'username'] }],
-  }).then((course) => {
-    return course ? course.courseOwnerSet : [];
   });
+  return course ? course.courseOwnerSet : [];
 };
 
 /**
- * Returns a promise that resolves to true if given user is owner of given course.
+ * Returns true if the given user is an owner of the given course.
  * @param courseId
  * @param username
  * @returns {Promise<boolean>}
  */
-let isCourseOwner = function (courseId, username) {
-  return getCourseOwners(courseId).then((courseOwnerSet) => {
-    return courseOwnerSet.some((owner) => owner.username === username);
-  });
+const isCourseOwner = async (courseId, username) => {
+  const courseOwnerSet = await getCourseOwners(courseId);
+  return courseOwnerSet.some((owner) => owner.username === username);
 };
 
 /**
- * Returns a promise that resolves to true if given project belongs to a course
+ * Returns true if the given project belongs to the given course.
  * @param courseId
  * @param projectId
- * @returns {*}
+ * @returns {Promise<boolean>}
  */
-let isProjectInCourse = function (courseId, projectId) {
-  return Course.count({
-    where: {
-      id: courseId,
-    },
+const isProjectInCourse = async (courseId, projectId) => {
+  const numCourse = await Course.count({
+    where: { id: courseId },
     include: [{ model: Project, as: 'projectSet', where: { id: projectId } }],
-  }).then((numCourse) => numCourse === 1);
-};
-
-/**
- * Returns a promise that resolves to a course by the given id
- * @param courseId
- * @param attributes
- * @returns {Promise<Model | null> | Promise<Model>}
- */
-let getCourseById = function (courseId, attributes = ['id', 'coursename']) {
-  return Course.findByPk(courseId, {
-    attributes: attributes,
   });
+  return numCourse === 1;
 };
 
 /**
@@ -68,25 +51,31 @@ let getCourseById = function (courseId, attributes = ['id', 'coursename']) {
  * @param courseId
  * @param value action names separated by "|"
  */
-let saveDisabledActions = async function (courseId, value) {
+const saveDisabledActions = async (courseId, value) => {
   if (typeof value !== 'string') return;
-  const [option] = await db.CourseOption.findOrCreate({
-    where: { courseId: courseId, option: 'userDisabledActions' },
-    defaults: { value: value },
+  const [option, isCreated] = await CourseOption.findOrCreate({
+    where: { courseId, option: 'userDisabledActions' },
+    defaults: { value },
   });
-  await option.update({ value: value });
+  if (!isCreated) {
+    await option.update({ value });
+  }
 };
 
 /**
  * True for no course (null) or a course that contains the project
  * @param courseId the course ID of a request body
  * @param projectId
+ * @returns {Promise<boolean>}
  */
-const isCourseOfProject = async (courseId, projectId) =>
-  courseId === null || (Number.isInteger(courseId) && isProjectInCourse(courseId, projectId));
+const isCourseOfProject = async (courseId, projectId) => {
+  if (courseId === null) return true;
+  return Number.isInteger(courseId) && (await isProjectInCourse(courseId, projectId));
+};
 
-exports.isCourseOwner = isCourseOwner;
-exports.isProjectInCourse = isProjectInCourse;
-exports.isCourseOfProject = isCourseOfProject;
-exports.getCourseById = getCourseById;
-exports.saveDisabledActions = saveDisabledActions;
+module.exports = {
+  isCourseOwner,
+  isProjectInCourse,
+  isCourseOfProject,
+  saveDisabledActions,
+};

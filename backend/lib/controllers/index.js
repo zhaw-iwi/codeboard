@@ -1,11 +1,13 @@
 'use strict';
 
-var path = require('path');
-var config = require('../config/config.js');
+const path = require('path');
+const config = require('../config/config.js');
 
 /**
- * Send our single page app
+ * Sends the single page app
  */
-exports.index = function (req, res) {
+const index = (req, res) => {
   res.sendFile(path.join(config.root, '../frontend/dist/index.html'));
 };
+
+module.exports = { index };

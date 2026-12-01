@@ -1,119 +1,100 @@
 /**
  * Created by haches on 7/8/14.
  *
- * Defines the strategy of passport.js
- *
- * Provides serialization & de-serialization functions for sessions.
+ * Passport strategies and the (de)serialization of the session user
  */
 
 'use strict';
 
-const db = require('../models');
-const Sequelize = require('sequelize');
+const { Op } = require('sequelize');
 const passport = require('passport');
 const LocalStrategy = require('passport-local').Strategy;
+const db = require('../models');
 const util = require('../util.js');
-const ltiSrv = require('../services/ltiSrv');
+const ltiSrv = require('../services/ltiSrv.js');
 
-// used to serialize the user for the session
-// decides what user data should be stored in the session
-passport.serializeUser((user, cb) => {
-  return cb(null, user.id);
-});
+const userAttributes = ['id', 'username', 'email', 'role', 'password', 'salt'];
 
-// used to deserialize the user
-// turn the session data back into a proper user object
+const toSessionUser = (user) => ({ id: user.id, username: user.username, email: user.email, role: user.role });
+
+// the session stores the user id only
+passport.serializeUser((user, cb) => cb(null, user.id));
+
 passport.deserializeUser(async (id, cb) => {
+  let user;
   try {
-    const user = await db.User.findByPk(id, { attributes: ['id', 'username', 'email', 'role'] });
-    return cb(null, user);
+    user = await db.User.findByPk(id, { attributes: ['id', 'username', 'email', 'role'] });
   } catch (err) {
     return cb(err);
   }
+  cb(null, user);
 });
 
 /**
- * Strategy to handle normal user authentication
+ * Login of registered users with username or email
  * @author Janick Michot
  */
 passport.use(
   'local',
-  new LocalStrategy(
-    {
-      usernameField: 'username', // these are optional & only need be used in case 'username' and 'password' are names used in the request
-      passwordField: 'password', // this is the virtual field on the model
-    },
-    async (username, password, cb) => {
-      try {
-        const user = await db.User.scope('nonLtiUser').findOne({
-          attributes: ['id', 'username', 'email', 'role', 'password', 'salt'],
-          where: Sequelize.or({ username: username }, { email: username }),
-        });
-        if (!user) {
-          return cb(null, false, { message: 'User is not registered.' });
-        }
-        const isPasswordCorrect = util.verifyPassword(password, user.password, user.salt);
-        if (!isPasswordCorrect) {
-          return cb(null, false, { message: 'Incorrect password' });
-        }
-        return cb(null, {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          role: user.role,
-        });
-      } catch (err) {
-        return cb(err);
-      }
-    },
-  ),
+  new LocalStrategy(async (username, password, cb) => {
+    let user;
+    let isPasswordCorrect = false;
+    try {
+      user = await db.User.scope('nonLtiUser').findOne({
+        attributes: userAttributes,
+        where: { [Op.or]: [{ username }, { email: username }] },
+      });
+      isPasswordCorrect = user !== null && util.verifyPassword(password, user.password, user.salt);
+    } catch (err) {
+      return cb(err);
+    }
+    if (!user) return cb(null, false, { message: 'User is not registered.' });
+    if (!isPasswordCorrect) return cb(null, false, { message: 'Incorrect password' });
+    cb(null, toSessionUser(user));
+  }),
 );
 
 /**
- * Strategy to handle lti user authentication
+ * Login of LTI users, only within an authorized LTI request
  * @author Janick Michot
  */
 passport.use(
   'lti-strategy',
   new LocalStrategy(
     {
-      usernameField: 'user_id', // these are optional & only need be used in case 'username' and 'password' are names used in the request
-      passwordField: 'lis_person_sourcedid', // this is the virtual field on the model
-      passReqToCallback: true, // this options allows us to check the request (req) if we are really in an lti request
+      usernameField: 'user_id',
+      passwordField: 'lis_person_sourcedid',
+      passReqToCallback: true,
     },
-    async (req, username, password, cb) => {
+    async (req, username, lisPersonSourcedid, cb) => {
+      let isAuthorizedLtiRequest;
+      let user = null;
+      let isPasswordCorrect = false;
       try {
-        // generate password from `lis_person_sourcedid`
-        password = ltiSrv.generatePasswordFromLtiData(password);
-
-        // check if we are in the context of an lti request
-        if (!ltiSrv.isRequestAuthorized(req)) {
-          console.log('LTI users can only be logged in in the context of an LTI request.');
-          return cb(null, false, { message: 'LTI users can only be logged in in the context of an LTI request.' });
+        isAuthorizedLtiRequest = await ltiSrv.isRequestAuthorized(req);
+        if (isAuthorizedLtiRequest) {
+          user = await db.User.scope('ltiUser').findOne({ attributes: userAttributes, where: { username } });
         }
-
-        const user = await db.User.scope('ltiUser').findOne({
-          attributes: ['id', 'username', 'password', 'salt'],
-          where: { username: username },
-        });
-
-        if (!user) {
-          console.log('User is not registered.');
-          return cb(null, false, { message: 'User is not registered.' });
+        if (user) {
+          const password = ltiSrv.generatePasswordFromLtiData(lisPersonSourcedid);
+          isPasswordCorrect = util.verifyPassword(password, user.password, user.salt);
         }
-        // error: incorrect password
-        const isPasswordCorrect = util.verifyPassword(password, user.password, user.salt);
-        if (!isPasswordCorrect) {
-          console.log('Incorrect password');
-          return cb(null, false, { message: 'Incorrect password' });
-        }
-        // if authentication successful, serialize user information..
-        return cb(null, { id: user.id, username: user.username, email: user.email, role: 'ltiUser' });
       } catch (err) {
         return cb(err);
       }
+      if (!isAuthorizedLtiRequest) {
+        console.log('LTI users can only be logged in in the context of an LTI request.');
+        return cb(null, false, { message: 'LTI users can only be logged in in the context of an LTI request.' });
+      }
+      if (!user) {
+        console.log('LTI user is not registered.');
+        return cb(null, false, { message: 'User is not registered.' });
+      }
+      if (!isPasswordCorrect) {
+        console.log('Incorrect password of LTI user.');
+        return cb(null, false, { message: 'Incorrect password' });
+      }
+      cb(null, toSessionUser(user));
     },
   ),
 );
-
-module.exports = passport;

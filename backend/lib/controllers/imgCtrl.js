@@ -1,7 +1,9 @@
+'use strict';
+
 /**
  * Created by Samuel Truniger.
  *
- * Controller for handling uploaded files.. the upload function is in uploadCtrl.js.
+ * Controller for the uploaded images; the upload is in uploadCtrl.js.
  */
 
 const fs = require('fs');
@@ -9,7 +11,7 @@ const path = require('path');
 const db = require('../models');
 const config = require('../config/config.js');
 
-const getUploadImages = async function (req, res) {
+const getUploadImages = async (req, res) => {
   try {
     const usrImgs = await db.User.findOne({
       where: { username: req.user.username },
@@ -23,7 +25,7 @@ const getUploadImages = async function (req, res) {
   }
 };
 
-const deleteImage = async function (req, res) {
+const deleteImage = async (req, res) => {
   try {
     const img = await db.Image.findOne({ where: { id: req.params.imgId, UserId: req.user.id } });
     if (!img) return res.status(404).json({ message: 'Image not found.' });
@@ -38,12 +40,12 @@ const deleteImage = async function (req, res) {
 
     res.status(200).json({ message: 'Image successfully deleted.' });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: 'Server error.' });
+    console.log(err);
+    res.status(500).json({ message: 'Error while deleting the image.' });
   }
 };
 
 module.exports = {
-  getUploadImages: getUploadImages,
-  deleteImage: deleteImage,
+  getUploadImages,
+  deleteImage,
 };
