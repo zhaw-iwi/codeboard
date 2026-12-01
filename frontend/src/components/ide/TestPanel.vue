@@ -5,6 +5,7 @@ import { useRunStore } from '@/stores/run';
 import { useTestStore } from '@/stores/test';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
+import TeacherHtml from '@/components/ide/TeacherHtml.vue';
 
 const props = defineProps({
   canSubmit: { type: Boolean, default: false },
@@ -58,7 +59,8 @@ const roby = computed(() => {
     case 'passed':
       return {
         mood: 'thumbUp',
-        text: ide.config.Testing?.onSuccess || 'Super, dein Programm hat alle Tests bestanden!',
+        html: ide.config.Testing?.onSuccess,
+        text: 'Super, dein Programm hat alle Tests bestanden!',
       };
     case 'failed':
       return {
@@ -123,7 +125,10 @@ watch(
     </template>
 
     <!-- Feedback and tests -->
-    <ChatMessage :mood="roby.mood" :error="roby.error">{{ roby.text }}</ChatMessage>
+    <ChatMessage :mood="roby.mood" :error="roby.error">
+      <TeacherHtml v-if="roby.html" :html="roby.html" />
+      <template v-else>{{ roby.text }}</template>
+    </ChatMessage>
 
     <div>
       <div class="text-subtitle-2 text-medium-emphasis mb-2">Deine Lösung muss folgende Tests bestehen</div>
@@ -155,7 +160,7 @@ watch(
 
           <v-expansion-panel-text>
             <ChatMessage v-if="row.note" :mood="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
-              {{ row.note }}
+              <TeacherHtml :html="row.note" />
             </ChatMessage>
 
             <div v-for="block in ioBlocks(row)" :key="block.label" class="mb-3">
