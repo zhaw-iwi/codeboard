@@ -26,7 +26,7 @@ module.exports = function (sequelize, DataTypes) {
 
     Course.hasMany(models.HelpRequest, { as: 'helpRequestSet', foreignKey: 'courseId' });
     Course.hasMany(models.Submission, { as: 'submissionSet', foreignKey: 'courseId' });
-    Course.hasMany(models.UserProject, { as: 'userProjectSet', foreignKey: 'courseId' });
+    Course.hasMany(models.UserProject, { as: 'userProjectSet', foreignKey: 'courseId', constraints: false });
 
     Course.hasMany(models.CourseOption, { as: 'courseOptions', foreignKey: 'courseId' });
 

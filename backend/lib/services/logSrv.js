@@ -28,6 +28,9 @@ const compilerSchema = new Schema({
 
 const compilerModel = mongoose.model('compilerlog', compilerSchema); // todo angepasst
 
+const compileActions = ['compile', 'compileandrun'];
+const runActions = ['run', 'compileandrun'];
+
 const pageViewSchema = new Schema({
   pageCode: String, //page    : String,
   date: Date,
@@ -148,7 +151,7 @@ var showCompilationPerDayLogs = function (startDate, endDate, projectId, res) {
   const filterCompiler = {
     $match: {
       $and: [
-        { action: 'compile' },
+        { action: { $in: compileActions } },
         { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
         { projectId: parseInt(projectId) },
       ],
@@ -157,7 +160,7 @@ var showCompilationPerDayLogs = function (startDate, endDate, projectId, res) {
   const filterRun = {
     $match: {
       $and: [
-        { action: 'run' },
+        { action: { $in: runActions } },
         { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
         { projectId: parseInt(projectId) },
       ],
@@ -299,7 +302,7 @@ var showCompilerActivityPerProject = function (projectId, startDate, endDate, re
         $match: {
           $and: [
             { projectId: projectId },
-            { action: 'compile' },
+            { action: { $in: compileActions } },
             { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
           ],
         },
@@ -321,7 +324,7 @@ var showCompilerActivityPerProject = function (projectId, startDate, endDate, re
             $match: {
               $and: [
                 { projectId: projectId },
-                { action: 'run' },
+                { action: { $in: runActions } },
                 { endTime: { $gte: inputStartDate, $lte: inputEndDate } },
               ],
             },
