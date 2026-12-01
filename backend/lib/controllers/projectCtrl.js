@@ -225,11 +225,7 @@ const getUserProject = async (req, res) => {
     });
     if (!userProject) return res.status(404).json({ message: 'No saved version of the project found.' });
 
-    // Last successful submission
-    const submission = await db.Submission.findOne({
-      where: { projectId, userId, testResult: 1, courseId },
-      order: [['createdAt', 'DESC']],
-    });
+    const submission = await submissionSrv.getLastSuccessfulSubmission(courseId, projectId, userId);
 
     // Older versions stored the sample solution and the full codeboard.json; the IDE uses the project's files
     const isProjectFile = (file) => file.filename === 'sampleSolution.html' || projectSrv.isConfigFile(file);
@@ -683,7 +679,7 @@ const submit = async (req, res, isOwner) => {
 
     const { ioTests } = await ioTestingSrv.testProjectForSubmission(data);
     const numTestsPassed = ioTests.filter((test) => test.status === 'success').length;
-    const result = ioTests.length ? (1 / ioTests.length) * numTestsPassed : 0;
+    const result = ioTests.length ? numTestsPassed / ioTests.length : 0;
 
     // The grade only goes to the tool consumer if it's at least as good as the best one so far
     const submissions = await submissionSrv.getSubmissions(projectId, userId, courseId, [['testResult', 'DESC']]);

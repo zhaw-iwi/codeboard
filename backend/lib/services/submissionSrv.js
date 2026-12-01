@@ -7,6 +7,7 @@
  */
 'use strict';
 
+const { Op } = require('sequelize');
 const db = require('../models');
 
 const defaultOrder = [['createdAt', 'DESC']];
@@ -152,15 +153,15 @@ const getSubmissionById = async (submissionId) => {
 };
 
 /**
- * Returns the latest submission of a user for a project in a course, null if there's none
- * @param courseId
+ * Returns the newest submission of a user that passed all tests, null if there's none
+ * @param courseId null for submissions without a course
  * @param projectId
  * @param userId
  * @returns {Promise<Model|null>}
  */
-const getUserSubmissionForProjectInCourse = async (courseId, projectId, userId) =>
+const getLastSuccessfulSubmission = async (courseId, projectId, userId) =>
   db.Submission.findOne({
-    where: { userId, projectId, courseId },
+    where: { userId, projectId, courseId, numTestsFailed: 0, numTestsPassed: { [Op.gt]: 0 } },
     order: defaultOrder,
   });
 
@@ -170,5 +171,5 @@ module.exports = {
   getAllSubmissionsForCourseProject,
   getAllSubmissionsForCourse,
   getSubmissions,
-  getUserSubmissionForProjectInCourse,
+  getLastSuccessfulSubmission,
 };

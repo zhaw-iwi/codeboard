@@ -214,17 +214,17 @@ const getCodeExplanation = async (req, res) => {
   }
 };
 
-// Review of the last submission if it passed all tests; once per submission, stored as a chat line
+// Review of the last submission that passed all tests; once per submission, stored as a chat line
 const getCodeReview = async (req, res) => {
   try {
     const ctx = await checkProject(req, res, ['codeReview']);
     if (!ctx) return;
 
-    const submission = await submissionSrv.getUserSubmissionForProjectInCourse(ctx.courseId, ctx.projectId, ctx.userId);
-    const canReview =
-      submission && submission.numTestsPassed > 0 && submission.numTestsFailed === 0 && !submission.hasCodeReview;
+    // The same submission the IDE offers the review for
+    const submission = await submissionSrv.getLastSuccessfulSubmission(ctx.courseId, ctx.projectId, ctx.userId);
+    const canReview = submission && !submission.hasCodeReview;
     if (!canReview) {
-      return res.status(403).json({ message: 'Only a new submission that passed all tests can be reviewed.' });
+      return res.status(403).json({ message: 'Only a submission that passed all tests can be reviewed, once.' });
     }
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
