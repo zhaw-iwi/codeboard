@@ -587,6 +587,14 @@ const getUserProjects = async function (req, res) {
   }
 };
 
+// Start and stop only accept the containers this session got, the last ones are enough
+const maxSessionContainers = 50;
+const rememberContainer = function (req, result) {
+  const containerId = result?.startUrl?.match(/^\/api\/startContainer\/[^/]+\/([^/?]+)\/start/)?.[1];
+  if (!containerId) return;
+  req.session.containerIds = [...(req.session.containerIds ?? []), containerId].slice(-maxSessionContainers);
+};
+
 /**
  * Post of a project; used for compilation, running, interfaceView, flatView, contractView,
  * classDescendants, classAncestors, classClients, classSuppliers, and featureCallers.
@@ -612,6 +620,7 @@ const _runActionOnProject = function (req, res) {
       .compile(data)
       .then(function (result) {
         logSrv.addActionLog(req, start, data, '');
+        rememberContainer(req, result);
         res.status(200).json(result);
       })
       .catch(function (err) {
@@ -687,6 +696,7 @@ const _runActionOnProject = function (req, res) {
         //result.output = projectSrv.removeTestResult(result.output);
 
         // send the cleaned result
+        rememberContainer(req, result);
         res.status(200).json(result);
       })
       .catch(function (err) {
@@ -750,6 +760,9 @@ var runActionOnProject = function (req, res) {
 };
 
 const startContainer = async function (req, res) {
+  const isOwnContainer = (req.session.containerIds ?? []).includes(req.params.containerId);
+  if (!isOwnContainer) return res.status(403).json({ msg: 'The container belongs to another session.' });
+
   try {
     await mantraSrv.startContainer(req.url, req.params.mantraId, req.params.containerId);
     res.status(200).json({ msg: 'Container started.' });
@@ -760,6 +773,9 @@ const startContainer = async function (req, res) {
 };
 
 const stopContainer = async function (req, res) {
+  const isOwnContainer = (req.session.containerIds ?? []).includes(req.params.containerId);
+  if (!isOwnContainer) return res.status(403).json({ msg: 'The container belongs to another session.' });
+
   try {
     await mantraSrv.stopContainer(req.url, req.params.mantraId, req.params.containerId);
     res.status(200).json({ msg: 'Container stopped.' });
