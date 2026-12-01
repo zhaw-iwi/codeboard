@@ -13,8 +13,7 @@
     }
   ],
   "scripts": {
-    "start": "node server.js",
-    "test": "NODE_ENV=test mocha"
+    "start": "node server.js"
   },
   "repository": {
     "type": "git",
@@ -41,13 +40,6 @@
     "passport-local": "1.0.0",
     "request": "^2.88.2",
     "sequelize": "^6.37.7"
-  },
-  "devDependencies": {
-    "chai": "6.0.1",
-    "expect.js": "0.3.1",
-    "mocha": "^11.7.2",
-    "should": "13.2.3",
-    "supertest": "7.1.4"
   },
   "engines": {
     "node": ">=0.12.x"
