@@ -11,15 +11,6 @@ const fileFields = ['id', 'filename', 'path', 'uniqueId', 'parentUId', 'isFolder
 const pickFile = (file) => Object.fromEntries(fileFields.map((key) => [key, file[key]]));
 const serialize = (fileSet) => JSON.stringify(fileSet.map(pickFile));
 
-// The backend encodes the LTI return URL twice
-const decodeOnce = (value) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
 // Path of the children of a folder
 const childPath = (folder) => [folder.path, folder.filename].filter(Boolean).join('/');
 
@@ -207,7 +198,7 @@ export const useIdeStore = defineStore('ide', () => {
 
     const { projectId } = route.params;
     const { ltiSessionId, ltiUserId, ltiNonce } = route.query;
-    const ltiReturnUrl = decodeOnce(route.query.ltiReturnUrl ?? '');
+    const ltiReturnUrl = route.query.ltiReturnUrl ?? '';
     courseId.value = route.params.courseId ?? route.query.courseId ?? null;
     // Return URL only as http(s) link
     ltiData.value = {

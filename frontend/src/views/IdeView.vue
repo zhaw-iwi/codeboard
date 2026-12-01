@@ -215,7 +215,8 @@ const loadProject = async () => {
     openTab(ide.project.userRole === 'help' ? 'questions' : 'description');
     chat.loadRequestLimit().catch(() => {});
   } catch (error) {
-    router.replace({ name: error.response?.status === 401 ? 'Unauthorized' : 'NotFound' });
+    const isForbidden = [401, 403].includes(error.response?.status);
+    router.replace({ name: isForbidden ? 'Unauthorized' : 'NotFound' });
   } finally {
     loading.value = false;
   }

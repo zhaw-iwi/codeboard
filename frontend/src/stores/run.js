@@ -231,7 +231,7 @@ export const useRunStore = defineStore('run', () => {
       const { status, data } = error.response ?? {};
       output.value =
         'Error while trying to run your program. The server responded:\n' +
-        (status ? `Status code: ${status}\nError message: ${data?.msg ?? data?.output ?? ''}` : error.message);
+        (status ? `Status code: ${status}\nError message: ${data?.message ?? ''}` : error.message);
     }
   };
 
