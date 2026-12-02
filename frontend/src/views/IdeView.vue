@@ -228,8 +228,9 @@ const save = async () => {
   try {
     await ide.save();
     trigger('success', 'Änderungen gespeichert.');
-  } catch {
-    trigger('error', saveFailedMessage);
+  } catch (error) {
+    const isRejectedOwnerSave = ide.isOwner && error.response?.status === 400;
+    trigger('error', (isRejectedOwnerSave && error.response.data?.message) || saveFailedMessage);
   } finally {
     saving.value = false;
   }
@@ -467,7 +468,7 @@ watch(() => route.path, loadProject, { immediate: true });
 
     <v-main>
       <div class="d-flex h-100">
-        <splitpanes vertical class="default-theme h-100" style="min-width: 0">
+        <splitpanes class="default-theme h-100" style="min-width: 0">
           <pane v-if="showTree" size="15" min-size="10">
             <FileTree />
           </pane>

@@ -9,11 +9,14 @@ const path = require('path');
 const Sequelize = require('sequelize');
 const config = require('../config/config.js');
 
+const isLocalDb = ['localhost', '127.0.0.1', '::1'].includes(config.db.host);
+
 const sequelize = new Sequelize(config.db.database, config.db.username, config.db.password, {
   host: config.db.host,
   port: config.db.port,
   logging: config.env === 'development' ? console.log : false,
   dialect: 'mysql',
+  dialectOptions: { allowPublicKeyRetrieval: isLocalDb },
 });
 const db = {};
 

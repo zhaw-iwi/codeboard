@@ -318,17 +318,16 @@ module.exports = (app) => {
   app.post('/api/projects/:projectId/helpRequests', mw.isLtiUserElseNextRoute, projectCtrl.createHelpRequest);
   app.post('/api/projects/:projectId/helpRequests', mw.isPublicProject, projectCtrl.createHelpRequest);
 
-  /** Tips of codeboard.json, written to the chat by the server */
+  /** Tips of codeboard.json, written to the chat by the server; like the AI tools only for users */
 
   app.post(
     '/api/projects/:projectId/hints',
     mw.isValidProjectId,
     mw.isAuth,
     mw.isCourseOfProject,
-    mw.isOwnerElseNextRoute,
-    projectCtrl.requestOwnerHint,
+    mw.isUserElseNextRoute,
+    projectCtrl.requestHint,
   );
-  app.post('/api/projects/:projectId/hints', mw.isUserElseNextRoute, projectCtrl.requestHint);
   app.post('/api/projects/:projectId/hints', mw.isLtiUserElseNextRoute, projectCtrl.requestHint);
   app.post('/api/projects/:projectId/hints', mw.isPublicProject, projectCtrl.requestHint);
 

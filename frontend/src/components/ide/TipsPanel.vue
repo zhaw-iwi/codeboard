@@ -32,9 +32,11 @@ const sentIndexes = computed(
 const defaultLeft = computed(() => tips.value.filter((tip, index) => !sentIndexes.value.has(index)).length);
 const isAiEnabled = computed(() => !ide.isActionHidden('ai-hints'));
 const tipLimit = computed(() => ide.config.Help?.tipLimit || 5);
-const remaining = computed(() =>
-  isAiEnabled.value ? Math.max(0, tipLimit.value - chat.hints.length) : defaultLeft.value,
-);
+const remaining = computed(() => {
+  if (!isAiEnabled.value) return defaultLeft.value;
+  const leftInLimit = Math.max(0, tipLimit.value - chat.hints.length);
+  return chat.limitReached ? Math.min(leftInLimit, defaultLeft.value) : leftInLimit;
+});
 const useAi = computed(() => isAiEnabled.value && !chat.limitReached);
 const isLimitShown = computed(() => isAiEnabled.value && chat.limitReached && defaultLeft.value === 0);
 const canAsk = computed(() => remaining.value > 0 && !isLimitShown.value);

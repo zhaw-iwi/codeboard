@@ -121,7 +121,7 @@ const getSampleSolutionFile = async (projectId, userId, courseId) => {
   if (!submission) return null;
 
   const projectConfig = await projectSrv.getProjectConfig(projectId);
-  const sampleSolutionHidden = await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'sampleSolution');
+  const sampleSolutionHidden = await projectSrv.isActionHidden(projectConfig, courseId, 'sampleSolution');
   if (sampleSolutionHidden) return null;
 
   return db.File.findOne({ where: { ProjectId: projectId, filename: 'sampleSolution.html' } });
@@ -367,10 +367,19 @@ const putProject = async (req, res) => {
   const files = Array.isArray(req.body.files) ? req.body.files : [];
 
   // The project can't be compiled or run without codeboard.json
-  const hasConfigFile = files.some(projectSrv.isConfigFile);
-  if (!hasConfigFile) {
+  const configFile = files.find(projectSrv.isConfigFile);
+  if (!configFile) {
     return res.status(400).json({ message: 'The project must contain the file Root/codeboard.json.' });
   }
+  // Invalid JSON would drop the tests, tips and settings without a message
+  let config = null;
+  try {
+    config = JSON.parse(configFile.content);
+  } catch (err) {
+    return res.status(400).json({ message: `Root/codeboard.json is not valid JSON: ${err.message}` });
+  }
+  const isObject = typeof config === 'object' && config !== null && !Array.isArray(config);
+  if (!isObject) return res.status(400).json({ message: 'Root/codeboard.json must contain a JSON object.' });
   const hasLastUId = Number.isInteger(req.body.project?.lastUId);
   if (!hasLastUId) return res.status(400).json({ message: 'The project must contain a lastUId.' });
 
@@ -614,7 +623,13 @@ const initLtiSession = async (req, res) => {
   if (contextId === undefined) return res.status(400).json({ message: 'The LTI request has no context ID.' });
 
   try {
-    const course = await db.Course.findOne({ where: { contextId } });
+    // The course of the Moodle course only if it contains the project, otherwise the IDE opens without a course
+    const course = await db.Course.findOne({
+      where: { contextId },
+      include: [
+        { model: db.Project, as: 'projectSet', where: { id: projectId }, attributes: [], through: { attributes: [] } },
+      ],
+    });
     const ltiSession = await db.LtiSession.create({
       UserId: req.user.id,
       ProjectId: projectId,
@@ -820,16 +835,26 @@ const createOwnerHelpRequest = (req, res) => addHelpRequest(req, res, true);
 
 /**
  * Sends the next tip of codeboard.json (Help.tips) that the user hasn't got yet, as a chat line from Roby.
+ * With AI hints, Help.tipLimit (default 5) counts all tips of the user.
  * Assumes: the user has access to the project (route)
  */
-const hint = async (req, res, isOwner) => {
+const requestHint = async (req, res) => {
   const projectId = req.params.projectId;
   const courseId = req.body.courseId ?? null;
 
   try {
     const projectConfig = await projectSrv.getProjectConfig(projectId);
-    const areTipsHidden = await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'tips');
-    if (!isOwner && areTipsHidden) return res.status(403).json({ message: 'Tips are disabled for this project.' });
+    const areTipsHidden = await projectSrv.isActionHidden(projectConfig, courseId, 'tips');
+    if (areTipsHidden) return res.status(403).json({ message: 'Tips are disabled for this project.' });
+
+    // With AI hints the tip limit counts the AI tips and these together, like the AI route and the IDE
+    const areAiHintsHidden = await projectSrv.isActionHidden(projectConfig, courseId, 'ai-hints');
+    const hasTipLimit = !areAiHintsHidden;
+    if (hasTipLimit) {
+      const sentTips = await chatSrv.countHintChatLines(req.user.id, projectId);
+      const tipLimit = projectConfig.Help?.tipLimit || 5;
+      if (sentTips >= tipLimit) return res.status(409).json({ message: 'All tips have been sent.' });
+    }
 
     const tips = [].concat(projectConfig.Help?.tips ?? []);
     const sent = await chatSrv.getSentTipIndexes(req.user.id, projectId, tips);
@@ -856,9 +881,6 @@ const hint = async (req, res, isOwner) => {
     res.status(500).json({ message: 'Error while sending a tip.' });
   }
 };
-
-const requestHint = (req, res) => hint(req, res, false);
-const requestOwnerHint = (req, res) => hint(req, res, true);
 
 /**
  * Updates the status of a help request of the project
@@ -1061,5 +1083,4 @@ module.exports = {
   getUserProjectForProject,
   createOwnerHelpRequest,
   requestHint,
-  requestOwnerHint,
 };
