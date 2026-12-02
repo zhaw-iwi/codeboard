@@ -165,6 +165,31 @@ const getLastSuccessfulSubmission = async (courseId, projectId, userId) =>
     order: defaultOrder,
   });
 
+/**
+ * Returns the best test result of a user's project in the LTI activity of an LTI session, null if there's none.
+ * The tool consumer keeps one grade per lis_result_sourcedid, i.e. one user in one activity.
+ * @param projectId
+ * @param userId
+ * @param ltiSessionId
+ * @returns {Promise<number|null>}
+ */
+const getBestLtiResult = async (projectId, userId, ltiSessionId) => {
+  const ltiSession = await db.LtiSession.findByPk(ltiSessionId);
+  if (!ltiSession) return null;
+
+  return db.Submission.max('testResult', {
+    where: { projectId, userId },
+    include: [
+      {
+        model: db.LtiSession,
+        as: 'ltiSession',
+        attributes: [],
+        where: { lisResultSourcedid: ltiSession.lisResultSourcedid },
+      },
+    ],
+  });
+};
+
 module.exports = {
   getAllSubmissionsForProject,
   getSubmissionById,
@@ -172,4 +197,5 @@ module.exports = {
   getAllSubmissionsForCourse,
   getSubmissions,
   getLastSuccessfulSubmission,
+  getBestLtiResult,
 };

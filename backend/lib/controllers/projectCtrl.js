@@ -671,6 +671,8 @@ const submit = async (req, res, isOwner) => {
   const courseId = req.body.courseId ?? null;
   const userId = req.user.id;
   const data = Object.assign(req.body, { projectId, userId, courseId });
+  const ltiSessionId = req.body.hasLtiData ? req.body.ltiData.ltiSessionId : -1;
+  const isLtiSubmission = ltiSessionId !== -1;
 
   try {
     const isValidCourse = await isCourseOfProject(courseId, projectId);
@@ -684,9 +686,11 @@ const submit = async (req, res, isOwner) => {
     const numTestsPassed = ioTests.filter((test) => test.status === 'success').length;
     const result = ioTests.length ? numTestsPassed / ioTests.length : 0;
 
-    // The grade only goes to the tool consumer if it's at least as good as the best one so far
-    const submissions = await submissionSrv.getSubmissions(projectId, userId, courseId, [['testResult', 'DESC']]);
-    const isBestResult = submissions.length === 0 || submissions[0].testResult <= result;
+    // The grade only goes to the tool consumer if it's at least as good as the best one there so far
+    const bestLtiResult = isLtiSubmission
+      ? await submissionSrv.getBestLtiResult(projectId, userId, ltiSessionId)
+      : null;
+    const isBestResult = bestLtiResult === null || bestLtiResult <= result;
 
     const submissionRecord = {
       projectId,
@@ -695,7 +699,7 @@ const submit = async (req, res, isOwner) => {
       numTestsPassed,
       numTestsFailed: ioTests.length - numTestsPassed,
       userId,
-      ltiSessionId: req.body.hasLtiData ? req.body.ltiData.ltiSessionId : -1,
+      ltiSessionId,
       userFilesDump: JSON.stringify(data.filesInDefaultFormat),
       hiddenFilesDump: JSON.stringify(isOwner ? [] : hiddenFileSet),
       courseId,
@@ -711,7 +715,7 @@ const submit = async (req, res, isOwner) => {
     }
 
     const submission = await db.Submission.create(submissionRecord);
-    const isLtiGrade = isBestResult && submission.hasResult && submission.ltiSessionId !== -1;
+    const isLtiGrade = isLtiSubmission && isBestResult && submission.hasResult;
     if (isLtiGrade) {
       const ltiUserId = req.body.ltiData.ltiUserId || -1;
       const ltiNonce = req.body.ltiData.ltiNonce || -1;
