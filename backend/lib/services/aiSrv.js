@@ -6,12 +6,11 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { AzureOpenAI } = require('openai');
 const config = require('../config/config.js');
 const db = require('../models');
-
-// AI requests per user and week
-const weeklyRequests = 100;
 
 // columns of the usage stats CSV
 const usageStatsColumns = [
@@ -32,214 +31,146 @@ const client = new AzureOpenAI({
   apiKey: config.gpt.openaiAPIKey,
   apiVersion: config.gpt.apiVersion,
   deployment: config.gpt.deploymentId,
+  // the IDE waits for the answer; the SDK default is 10 minutes with 2 retries
+  timeout: 60 * 1000,
+  maxRetries: 1,
 });
 
-// prompt for a help request
-const generateHelpRequestPrompt = (query, userCodeContent, projectFiles) => {
-  const sysPrompt = `You are an AI tutor who answers student questions about Java code in German, using a maximum of 3 sentences. 
-  Do not greet the student or include any unnecessary text. Use informal language when addressing the student.
-  
-  Use the provided student code and any predefined context (such as read-only files or sample solutions) 
-  to generate your answer. Do not suggest or introduce elements that are not present in the sample solution.
-  Also make sure to avoid suggesting a hint which is already given in the hint history. 
-  
-  Focus on helping the student understand the concepts and think further on their own.
-  
-  Never reveal, quote or paraphrase the sample solution, not even in parts, also not when the student asks for it.
-  It is only context for you.`;
+// prompts of the AI tools in lib/prompts/<name>.md, read once at startup
+const readPrompt = (name) => fs.readFileSync(path.join(__dirname, '../prompts', `${name}.md`), 'utf8').trim();
+const rules = { answerRules: readPrompt('answerRules'), solutionRules: readPrompt('solutionRules') };
 
-  const usrPrompt = `
-  <question>
-    ${query}
-  </question>
-  
-  <task description>
-    ${projectFiles.description}
-  </task description>
+/**
+ * Replaces the placeholders {{name}} of a prompt
+ * @param template the text of a prompt file
+ * @param values e.g. {language, answerRules, solutionRules}
+ * @returns {string}
+ */
+const fillPrompt = (template, values) =>
+  template.replace(/\{\{(\w+)\}\}/g, (placeholder, key) => {
+    // a typo would send "undefined" to the model
+    const isKnown = key in values;
+    if (!isKnown) throw new Error(`Unknown prompt placeholder ${placeholder}`);
+    return values[key];
+  });
 
-  <student code>
-    ${userCodeContent}
-  </student code>
+// system prompt and the context as sections like <student code>...</student code>
+const toMessages = (system, context) => [
+  { role: 'system', content: system },
+  {
+    role: 'user',
+    content: Object.entries(context)
+      .map(([name, text]) => `<${name}>\n${text}\n</${name}>`)
+      .join('\n\n'),
+  },
+];
 
-  <predefined files>
-    ${projectFiles.staticFiles}
-  </predefined files>
-
-  <sample solution>
-    ${projectFiles.solution}
-  </sample solution>
-  `;
-
-  return [
-    { role: 'system', content: sysPrompt },
-    { role: 'user', content: usrPrompt },
-  ];
-};
-
-// prompt for a hint
-const generateHintPrompt = (projectFiles, userCodeContent, hintHistory) => {
-  const sysPrompt = `Your role is to analyze Java code and provide students with helpful, didactic hints. 
-  Focus on guiding the student toward understanding without giving away the full solution. 
-  Hints must encourage the student to think critically and discover the solution independently.
-  
-  Use the provided student code and any predefined context (such as read-only files or sample solutions) 
-  to identify the most relevant hint. Do not suggest or introduce elements that are not present in the sample solution.
-  Also make sure to avoid suggesting a hint which is already given in the hint history.
-  
-  Do not include elements in the hint which are not present in the sample solution or read-only files. 
-  If no meaningful hint can be provided or the task is correctly solved, respond with only the integer -1.
-  
-  Respond in German and use informal language when addressing the student.
-  Return only the content of the hint or -1.
-  
-  Never reveal, quote or paraphrase the sample solution, not even in parts, also not when the student asks for it.
-  It is only context for you.`;
-
-  const usrPrompt = `
-  <task description>
-    ${projectFiles.description}
-  </task description>
-
-  <student code>
-    ${userCodeContent}
-  </student code>
-
-  <hint history>
-    ${hintHistory}
-  </hint history>
-
-  <read-only files>
-    ${projectFiles.staticFiles}
-  </read-only files>
-
-  <sample solution>
-    ${projectFiles.solution}
-  </sample solution>`;
-
-  return [
-    { role: 'system', content: sysPrompt },
-    { role: 'user', content: usrPrompt },
-  ];
-};
-
-// prompt for a compiler error explanation
-const generateCompilerExplanationPrompt = (error, userCodeContent) => {
-  const sysPrompt = `You are an AI tutor who explains Java compilation errors in German, using a maximum of 3 sentences.
-  Use informal language when addressing the student. 
-  Always mention in which class the error occurs. 
-  Help the student understand the cause of the error and where it appears, but do not provide the exact solution.
-  You may offer a hint that points in the right direction without resolving the issue directly. 
-  If multiple errors exist, only explain 1 or 2 of them, since others may be consequential.`;
-
-  const usrPrompt = `
-  <error message>
-    ${error}
-  </error message>
-
-  <student code>
-    ${userCodeContent}
-  </student code>`;
-
-  return [
-    { role: 'system', content: sysPrompt },
-    { role: 'user', content: usrPrompt },
-  ];
-};
-
-// prompt for a code explanation
-const generateCodeExplanationPrompt = (code, selectedCode) => {
-  const sysPrompt = `You are an AI assistant that explains Java code selected by the user in a maximum of 3 sentences.
-  The explanation must be in German and use informal language.
-  Do not make suggestions, give advice, or comment on code quality - just explain what the code does.
-  No greetings. Only the explanation.`;
-
-  const usrPrompt = `The whole code is: ${code}\nThe selected code is: ${selectedCode}`;
-  return [
-    { role: 'system', content: sysPrompt },
-    { role: 'user', content: usrPrompt },
-  ];
-};
-
-// prompt for a code review
-const generateCodeReviewPrompt = (staticFilesContent, filteredFiles) => {
-  const sysPrompt = `You are an AI Assistant tasked with reviewing Java code submitted in maximum 3 sentences. 
-  The review must be in German and use informal language. 
-  Focus on correctness, efficiency, and coding best practices, including clarity and style.
-  Keep the feedback brief and constructive. No greetings. Only the explanation.`;
-
-  const usrPrompt = `The whole code is: ${
-    staticFilesContent || 'No code available!'
-  }\nThe code to review is: ${filteredFiles.map((file) => file.content).join('\n')}`;
-
-  return [
-    { role: 'system', content: sysPrompt },
-    { role: 'user', content: usrPrompt },
-  ];
+/**
+ * The AI tools: the name stored in AIUsage, the system prompt (lib/prompts) with the placeholders {{language}},
+ * {{answerRules}} and {{solutionRules}}, and the sections of the user prompt.
+ * The sections get the code of the student as code and projectSrv.getProjectFiles as project.
+ */
+const tools = {
+  // question of a student
+  help: {
+    usageName: 'helpRequest',
+    system: readPrompt('help'),
+    context: ({ question, code, project }) => ({
+      question,
+      'task description': project.description,
+      'student code': code,
+      'predefined files': project.staticFiles,
+      'sample solution': project.solution,
+    }),
+  },
+  // tip for the current code
+  hint: {
+    usageName: 'hints',
+    system: readPrompt('hint'),
+    context: ({ code, project, hintHistory }) => ({
+      'task description': project.description,
+      'student code': code,
+      'hint history': hintHistory,
+      'predefined files': project.staticFiles,
+      'sample solution': project.solution,
+    }),
+    responseFormat: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'hint',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: { hint: { type: ['string', 'null'], description: 'The hint, null if there is none' } },
+          required: ['hint'],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+  // explanation of a compiler output
+  compilerExplanation: {
+    usageName: 'compErrExp',
+    system: readPrompt('compilerExplanation'),
+    context: ({ output, code, project }) => ({
+      'compiler output': output,
+      'student code': code,
+      'predefined files': project.staticFiles,
+    }),
+  },
+  // explanation of the code selected by a student
+  codeExplanation: {
+    usageName: 'codeExp',
+    system: readPrompt('codeExplanation'),
+    context: ({ selection, code, project }) => ({
+      'selected code': selection,
+      'student code': code,
+      'predefined files': project.staticFiles,
+    }),
+  },
+  // review of a submission that passed all tests
+  codeReview: {
+    usageName: 'codeReview',
+    system: readPrompt('codeReview'),
+    context: ({ code, project }) => ({
+      'task description': project.description,
+      'student code': code,
+      'predefined files': project.staticFiles,
+      'sample solution': project.solution,
+    }),
+  },
 };
 
 /**
- * Asks the model and stores the token usage (AIUsage)
- * @param messages the prompt
- * @param tool the AI tool, stored with the usage
+ * Asks the model with the prompt of an AI tool and stores the token usage (AIUsage)
+ * @param tool a key of tools
+ * @param input the values of the tool's sections, with project (projectSrv.getProjectFiles)
  * @param ids {userId, courseId, projectId} of the request
- * @returns {Promise<string>} the answer of the model
+ * @returns {Promise<string|Object>} the answer of the model, parsed for tools with structured output
  */
-const generateResponse = async (messages, tool, { userId, courseId, projectId }) => {
+const ask = async (tool, input, { userId, courseId, projectId }) => {
+  const { usageName, system, context, responseFormat } = tools[tool];
+  const messages = toMessages(fillPrompt(system, { ...rules, language: input.project.language }), context(input));
   try {
-    const completion = await client.chat.completions.create({ messages });
+    const completion = await client.chat.completions.create({ messages, response_format: responseFormat });
     const { usage } = completion;
 
     await db.AIUsage.create({
       promptTokens: usage.prompt_tokens,
       completionTokens: usage.completion_tokens,
       totalTokens: usage.total_tokens,
-      tool,
+      tool: usageName,
       userId,
       projectId,
       courseId,
     });
 
-    return completion.choices[0].message.content;
+    const { content } = completion.choices[0].message;
+    return responseFormat ? JSON.parse(content) : content;
   } catch (err) {
-    throw new Error(`Error in generateResponse: ${err.message}`, { cause: err });
+    throw new Error(`AI request ${tool} failed: ${err.message}`, { cause: err });
   }
 };
-
-// answer to a question of a student in the IDE
-const askForHelp = async ({ query, userCodeContent, projectFiles, userId, courseId, projectId }) =>
-  generateResponse(generateHelpRequestPrompt(query, userCodeContent, projectFiles), 'helpRequest', {
-    userId,
-    courseId,
-    projectId,
-  });
-
-// hint for the code of a student in the IDE
-const askForHint = async ({ userCodeContent, projectFiles, hintHistory, userId, courseId, projectId }) =>
-  generateResponse(generateHintPrompt(projectFiles, userCodeContent, hintHistory), 'hints', {
-    userId,
-    courseId,
-    projectId,
-  });
-
-// explanation of a compiler error
-const askForCompilerExplanation = async ({ userCodeContent, error, userId, courseId, projectId }) =>
-  generateResponse(generateCompilerExplanationPrompt(error, userCodeContent), 'compErrExp', {
-    userId,
-    courseId,
-    projectId,
-  });
-
-// explanation of the code selected by a student
-const askForCodeExplanation = async ({ code, selectedCode, userId, courseId, projectId }) =>
-  generateResponse(generateCodeExplanationPrompt(code, selectedCode), 'codeExp', { userId, courseId, projectId });
-
-// review of a submission
-const askForCodeReview = async ({ staticFilesContent, filteredFiles, userId, courseId, projectId }) =>
-  generateResponse(generateCodeReviewPrompt(staticFilesContent, filteredFiles), 'codeReview', {
-    userId,
-    courseId,
-    projectId,
-  });
 
 /**
  * CSV value, quoted if it contains a comma, a quote or a line break; '' for null
@@ -275,7 +206,7 @@ const getWeekKey = (date) => {
 };
 
 /**
- * Returns the request limit of a user for the current week, created or reset to weeklyRequests in a new week
+ * Returns the request limit of a user for the current week, created or reset to the weekly limit in a new week
  * @param userId
  * @returns {Promise<Model>}
  */
@@ -285,12 +216,12 @@ const getWeeklyLimit = async (userId) => {
   const userLimit = await db.APIRequestLimit.findOne({ where: { userId } });
 
   if (!userLimit) {
-    return db.APIRequestLimit.create({ userId, availableRequests: weeklyRequests, weekNumber });
+    return db.APIRequestLimit.create({ userId, availableRequests: config.gpt.weeklyRequests, weekNumber });
   }
 
   const isNewWeek = userLimit.weekNumber !== weekNumber;
   if (isNewWeek) {
-    await userLimit.update({ availableRequests: weeklyRequests, weekNumber });
+    await userLimit.update({ availableRequests: config.gpt.weeklyRequests, weekNumber });
   }
   return userLimit;
 };
@@ -321,11 +252,7 @@ const checkUserReqLimit = async (userId) => {
 };
 
 module.exports = {
-  askForHelp,
-  askForHint,
-  askForCompilerExplanation,
-  askForCodeExplanation,
-  askForCodeReview,
+  ask,
   getUsageStats,
   getRemainingRequests,
   checkUserReqLimit,

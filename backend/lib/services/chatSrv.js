@@ -35,7 +35,8 @@ const getChatLine = async (chatLineId) =>
   });
 
 /**
- * Returns the hints (types hint and hintChatbot) of a user for a project as a JSON string {cardHeader: cardBody}
+ * Returns the hints (types hint and hintChatbot) of a user for a project as a list for AI prompts, oldest first
+ * (all AI tips have the title AI-Tipp, so they can't be keyed by it)
  *
  * @param userId
  * @param projectId
@@ -45,20 +46,21 @@ const getHintChatLinesForProject = async (userId, projectId) => {
   const hints = await ChatLine.findAll({
     where: { userId, ProjectId: projectId, type: ['hint', 'hintChatbot'] },
     attributes: ['message'],
+    order: [['id', 'ASC']],
   });
 
-  const hintContent = {};
+  const hintTexts = [];
   for (const hint of hints) {
     try {
       const { cardHeader, cardBody } = JSON.parse(hint.message) ?? {};
       if (cardHeader && cardBody) {
-        hintContent[cardHeader] = cardBody;
+        hintTexts.push(`- ${cardHeader}: ${cardBody}`);
       }
     } catch {
       // skip messages that aren't JSON
     }
   }
-  return JSON.stringify(hintContent, null, 2);
+  return hintTexts.length ? hintTexts.join('\n') : 'No hints yet';
 };
 
 /**

@@ -152,15 +152,31 @@ const removeFilesFromProject = async (fileIdsToDelete, project, transaction) =>
 const stripHtml = (content) => (content ?? '').replace(/(<([^>]+)>)/gi, '');
 
 /**
- * Returns the project description, the sample solution and the content of the static files of a project
- * (for AI prompts), each with a default text if there's none.
+ * Files as one text for AI prompts, each under its path
+ * @param files with path, filename and content
+ * @returns {string}
+ */
+const filesAsPromptText = (files) =>
+  files.map((file) => `--- ${file.path}/${file.filename} ---\n${file.content ?? ''}`).join('\n\n');
+
+/**
+ * The files a user can change (not static, no folders, not codeboard.json) as one text for AI prompts
+ * @param files of a saved version, a submission or the project
+ * @returns {string}
+ */
+const changeableFilesAsText = (files) =>
+  filesAsPromptText(files.filter((file) => !file.isStatic && !file.isFolder && !isConfigFile(file)));
+
+/**
+ * Returns the language (without the test framework), the project description, the sample solution and the static
+ * files of a project for AI prompts, each with a default text if there's none.
  * @param projectId
- * @returns {Promise<{description: string, solution: string, staticFiles: string}>}
+ * @returns {Promise<{language: string, description: string, solution: string, staticFiles: string}>}
  */
 const getProjectFiles = async (projectId) => {
   const project = await db.Project.findOne({
     where: { id: projectId },
-    attributes: ['id'],
+    attributes: ['id', 'language'],
     include: [
       {
         model: db.File,
@@ -184,12 +200,10 @@ const getProjectFiles = async (projectId) => {
       solution = stripHtml(file.content);
     }
   }
-  const staticFiles = project.fileSet
-    .filter((file) => file.isStatic && !file.isFolder)
-    .map((file) => file.content + '\n')
-    .join('');
+  const staticFiles = filesAsPromptText(project.fileSet.filter((file) => file.isStatic && !file.isFolder));
 
   return {
+    language: project.language.split('-')[0],
     description: description.trim() ? description : 'No project description available',
     solution: solution.trim() ? solution : 'No sample solution available',
     staticFiles: staticFiles.trim() ? staticFiles : 'No static files available',
@@ -211,20 +225,12 @@ const getAllHiddenFilesOfProject = async (projectId, includeHiddenFolders) => {
 };
 
 /**
- * Returns the static files of a project (without folders).
- * @param projectId
- * @returns {Promise<Model[]>}
- */
-const getAllStaticFilesOfProject = async (projectId) =>
-  db.File.findAll({ where: { ProjectId: projectId, isStatic: true, isFolder: false } });
-
-/**
- * Returns the content of all files the user can change (not hidden, static or folders):
- * from the saved version, or from the project if there's none
+ * Returns the files the user can change as one text for AI prompts (changeableFilesAsText):
+ * from the saved version, or the visible files of the project if there's none
  * @param {number} userId the id of the current logged in user
  * @param {number|null} courseId the id of the course of the saved version, null for none
  * @param {number} projectId the id of the project for which to retrieve the files.
- * @returns {Promise<string>} the content of the changeable user files
+ * @returns {Promise<string>}
  */
 const getAllChangeableUserFiles = async (userId, courseId, projectId) => {
   const userProject = await db.UserProject.findOne({
@@ -235,13 +241,9 @@ const getAllChangeableUserFiles = async (userId, courseId, projectId) => {
     ? JSON.parse(userProject.files)
     : await db.File.findAll({
         where: { ProjectId: projectId, isHidden: false },
-        attributes: ['content', 'isStatic', 'isFolder'],
+        attributes: ['filename', 'path', 'content', 'isStatic', 'isFolder'],
       });
-
-  return files
-    .filter((file) => !file.isStatic && !file.isFolder)
-    .map((file) => file.content + '\n')
-    .join('');
+  return changeableFilesAsText(files);
 };
 
 /**
@@ -442,7 +444,7 @@ module.exports = {
   removeFilesFromProject,
   getProjectFiles,
   getAllHiddenFilesOfProject,
-  getAllStaticFilesOfProject,
+  changeableFilesAsText,
   getAllChangeableUserFiles,
   removeTestResult,
   extractTestResult,

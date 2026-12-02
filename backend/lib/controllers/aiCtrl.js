@@ -56,6 +56,8 @@ const remainingRequests = async (userId) => (await aiSrv.getRemainingRequests(us
 
 const userCode = (ctx) => projectSrv.getAllChangeableUserFiles(ctx.userId, ctx.courseId, ctx.projectId);
 
+const projectOf = (ctx) => projectSrv.getProjectFiles(ctx.projectId);
+
 const addRobyLine = (ctx, messageType, message) =>
   chatSrv.addChatLine(ctx.username, ctx.projectId, { author: config.avatarSettings.name, messageType, message });
 
@@ -72,14 +74,7 @@ const getHelp = async (req, res) => {
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
 
-    const answer = await aiSrv.askForHelp({
-      query: question,
-      userCodeContent: await userCode(ctx),
-      projectFiles: await projectSrv.getProjectFiles(ctx.projectId),
-      userId: ctx.userId,
-      courseId: ctx.courseId,
-      projectId: ctx.projectId,
-    });
+    const answer = await aiSrv.ask('help', { question, code: await userCode(ctx), project: await projectOf(ctx) }, ctx);
 
     // The reference links the answer to its question
     const reference = `chatbot-${Date.now()}`;
@@ -120,17 +115,18 @@ const getRelevantHint = async (req, res) => {
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
 
-    const hint = await aiSrv.askForHint({
-      userCodeContent: await userCode(ctx),
-      projectFiles: await projectSrv.getProjectFiles(ctx.projectId),
-      hintHistory: await chatSrv.getHintChatLinesForProject(ctx.userId, ctx.projectId),
-      userId: ctx.userId,
-      courseId: ctx.courseId,
-      projectId: ctx.projectId,
-    });
+    const { hint } = await aiSrv.ask(
+      'hint',
+      {
+        code: await userCode(ctx),
+        project: await projectOf(ctx),
+        hintHistory: await chatSrv.getHintChatLinesForProject(ctx.userId, ctx.projectId),
+      },
+      ctx,
+    );
 
-    // -1: no relevant tip for the current code
-    const hasHint = !['', '-1'].includes(trimmed(hint));
+    // null: no relevant tip for the current code
+    const hasHint = trimmed(hint) !== '';
     const line = hasHint
       ? await addRobyLine(
           ctx,
@@ -164,13 +160,11 @@ const getCompilerExplanation = async (req, res) => {
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
 
-    const answer = await aiSrv.askForCompilerExplanation({
-      userCodeContent: await userCode(ctx),
-      error: output,
-      userId: ctx.userId,
-      courseId: ctx.courseId,
-      projectId: ctx.projectId,
-    });
+    const answer = await aiSrv.ask(
+      'compilerExplanation',
+      { output, code: await userCode(ctx), project: await projectOf(ctx) },
+      ctx,
+    );
 
     res.status(200).json({ answer, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
@@ -192,13 +186,11 @@ const getCodeExplanation = async (req, res) => {
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
 
-    const answer = await aiSrv.askForCodeExplanation({
-      code: await userCode(ctx),
-      selectedCode: selection,
-      userId: ctx.userId,
-      courseId: ctx.courseId,
-      projectId: ctx.projectId,
-    });
+    const answer = await aiSrv.ask(
+      'codeExplanation',
+      { selection, code: await userCode(ctx), project: await projectOf(ctx) },
+      ctx,
+    );
 
     res.status(200).json({ answer, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
@@ -222,16 +214,9 @@ const getCodeReview = async (req, res) => {
     const hasRequestLeft = await useRequest(ctx, res);
     if (!hasRequestLeft) return;
 
-    const staticFiles = await projectSrv.getAllStaticFilesOfProject(ctx.projectId);
-    const filteredFiles = JSON.parse(submission.userFilesDump).filter((file) => !file.isStatic && !file.isFolder);
-
-    const review = await aiSrv.askForCodeReview({
-      staticFilesContent: staticFiles.map((file) => file.content).join('\n'),
-      filteredFiles,
-      userId: ctx.userId,
-      courseId: ctx.courseId,
-      projectId: ctx.projectId,
-    });
+    // The code of the submission, not the saved version
+    const code = projectSrv.changeableFilesAsText(JSON.parse(submission.userFilesDump));
+    const review = await aiSrv.ask('codeReview', { code, project: await projectOf(ctx) }, ctx);
 
     // Marked only after a review, a failed AI call can be repeated
     await submission.update({ hasCodeReview: true });
