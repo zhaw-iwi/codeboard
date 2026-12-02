@@ -9,7 +9,6 @@
 
 const config = require('../config/config.js');
 const projectSrv = require('../services/projectSrv.js');
-const courseSrv = require('../services/courseSrv.js');
 const aiSrv = require('../services/aiSrv.js');
 const chatSrv = require('../services/chatSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
@@ -21,19 +20,13 @@ const maxCompilerOutputLength = 5000;
 const trimmed = (value) => (typeof value === 'string' ? value.trim() : '');
 
 /**
- * Checks the course and the hidden actions of the request.
+ * Checks the hidden actions of the request.
  * Sends the error and returns null if a check fails.
  * @param actions IDE actions that must not be hidden for the user
  */
 const checkProject = async (req, res, actions) => {
   const projectId = req.params.projectId;
   const courseId = req.body.courseId ?? null;
-
-  const isValidCourse = await courseSrv.isCourseOfProject(courseId, projectId);
-  if (!isValidCourse) {
-    res.status(400).json({ message: 'The project is not part of the course.' });
-    return null;
-  }
 
   const projectConfig = await projectSrv.getProjectConfig(projectId);
   for (const action of actions) {

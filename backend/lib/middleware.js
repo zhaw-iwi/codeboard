@@ -361,6 +361,31 @@ const isCourseOwner = async (req, res, next) => {
 };
 
 /**
+ * The courseId of a request: in the query for GET, else in the body; null without course
+ */
+const getCourseId = (req) => {
+  if (req.method !== 'GET') return req.body?.courseId ?? null;
+  return req.query.courseId ? Number(req.query.courseId) : null;
+};
+
+/**
+ * Route can only be accessed without a course or with a course that contains the project.
+ * Assumes: the projectId is valid, the courseId comes from the query (GET) or the body
+ * Executes next() or sends a 400.
+ */
+const isCourseOfProject = async (req, res, next) => {
+  let isValidCourse;
+  try {
+    isValidCourse = await courseSrv.isCourseOfProject(getCourseId(req), req.params.projectId);
+  } catch (err) {
+    console.log(err);
+    return res.sendStatus(500);
+  }
+  if (isValidCourse) next();
+  else res.status(400).json({ message: 'The project is not part of the course.' });
+};
+
+/**
  * Route can only be accessed if the project belongs to the course.
  * Assumes: :courseId and :projectId are part of the route
  * Executes next() or sends a 404.
@@ -383,6 +408,7 @@ module.exports = {
   isValidProjectId,
   isValidCourseId,
   isProjectInCourse,
+  isCourseOfProject,
   isValidProjectIdAndSubmissionIdCombo,
   isValidProjectIdAndHelpRequestIdCombo,
   isValidProjectIdAndUserprojectIdCombo,

@@ -115,7 +115,13 @@ module.exports = (app) => {
   app.get('/api/projects/:projectId', mw.isPublicProject, projectCtrl.getLimitedProject);
 
   // sample solution, after a successful submission
-  app.get('/api/projects/:projectId/sampleSolution', mw.isValidProjectId, mw.isAuth, projectCtrl.getSampleSolution);
+  app.get(
+    '/api/projects/:projectId/sampleSolution',
+    mw.isValidProjectId,
+    mw.isAuth,
+    mw.isCourseOfProject,
+    projectCtrl.getSampleSolution,
+  );
 
   // owners update the project, users, LTI users and users of public projects save their version
   app.put('/api/projects/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwnerElseNextRoute, projectCtrl.putProject);
@@ -124,6 +130,7 @@ module.exports = (app) => {
     mw.isValidProjectId,
     mw.isAuth,
     mw.isUserElseNextRoute,
+    mw.isCourseOfProject,
     projectCtrl.putProjectForUser,
   );
   app.put(
@@ -131,6 +138,7 @@ module.exports = (app) => {
     mw.isValidProjectId,
     mw.isAuth,
     mw.isLtiUserElseNextRoute,
+    mw.isCourseOfProject,
     projectCtrl.putProjectForUser,
   );
   app.put(
@@ -138,6 +146,7 @@ module.exports = (app) => {
     mw.isValidProjectId,
     mw.isAuth,
     mw.isPublicProject,
+    mw.isCourseOfProject,
     projectCtrl.putProjectForUser,
   );
 
@@ -265,6 +274,7 @@ module.exports = (app) => {
     '/api/projects/:projectId/submissions',
     mw.isValidProjectId,
     mw.isAuth,
+    mw.isCourseOfProject,
     mw.isOwnerElseNextRoute,
     projectCtrl.createOwnerSubmission,
   );
@@ -300,6 +310,7 @@ module.exports = (app) => {
     '/api/projects/:projectId/helpRequests',
     mw.isValidProjectId,
     mw.isAuth,
+    mw.isCourseOfProject,
     mw.isOwnerElseNextRoute,
     projectCtrl.createOwnerHelpRequest,
   );
@@ -313,6 +324,7 @@ module.exports = (app) => {
     '/api/projects/:projectId/hints',
     mw.isValidProjectId,
     mw.isAuth,
+    mw.isCourseOfProject,
     mw.isOwnerElseNextRoute,
     projectCtrl.requestOwnerHint,
   );
@@ -419,7 +431,7 @@ module.exports = (app) => {
   /** AI tools */
 
   app.get('/api/users/:username/requestLimit', mw.isAuth, mw.isSelf, aiCtrl.getRemainingRequests);
-  // users with access to the project, like submissions; the controller checks the course and the ai-* switches
+  // users with access to the project, like submissions; the controller checks the ai-* switches
   const aiTools = {
     help: aiCtrl.getHelp,
     hints: aiCtrl.getRelevantHint,
@@ -429,7 +441,7 @@ module.exports = (app) => {
   };
   for (const [tool, handler] of Object.entries(aiTools)) {
     const path = `/api/projects/:projectId/ai/${tool}`;
-    app.post(path, mw.isValidProjectId, mw.isAuth, mw.isUserElseNextRoute, handler);
+    app.post(path, mw.isValidProjectId, mw.isAuth, mw.isCourseOfProject, mw.isUserElseNextRoute, handler);
     app.post(path, mw.isLtiUserElseNextRoute, handler);
     app.post(path, mw.isPublicProject, handler);
   }

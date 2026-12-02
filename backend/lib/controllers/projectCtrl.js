@@ -11,7 +11,6 @@ const db = require('../models');
 const projectSrv = require('../services/projectSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
 const ltiSrv = require('../services/ltiSrv.js');
-const { isCourseOfProject } = require('../services/courseSrv.js');
 const chatSrv = require('../services/chatSrv.js');
 const config = require('../config/config.js');
 const templateSrv = require('../services/templateSrv.js');
@@ -186,9 +185,6 @@ const getSampleSolution = async (req, res) => {
   const courseId = req.query.courseId ? Number(req.query.courseId) : null;
 
   try {
-    const isValidCourse = await isCourseOfProject(courseId, projectId);
-    if (!isValidCourse) return res.status(400).json({ message: 'The project is not part of the course.' });
-
     const sampleSolution = await getSampleSolutionFile(projectId, req.user.id, courseId);
     if (!sampleSolution) return res.status(404).json({ message: 'No sample solution found.' });
 
@@ -426,9 +422,6 @@ const putProjectForUser = async (req, res) => {
   if (!isValidVersion) return res.status(400).json({ message: 'The project must contain files and a lastUId.' });
 
   try {
-    const isValidCourse = await isCourseOfProject(courseId, projectId);
-    if (!isValidCourse) return res.status(400).json({ message: 'The project is not part of the course.' });
-
     const files = JSON.stringify(req.body.files);
     const [userProject, created] = await db.UserProject.findOrCreate({
       where: { projectId, userId, courseId },
@@ -675,9 +668,6 @@ const submit = async (req, res, isOwner) => {
   const isLtiSubmission = ltiSessionId !== -1;
 
   try {
-    const isValidCourse = await isCourseOfProject(courseId, projectId);
-    if (!isValidCourse) return res.status(400).json({ message: 'The project is not part of the course.' });
-
     const protectedFiles = await projectSrv.getProtectedFilesOfProject(projectId);
     const hiddenFileSet = protectedFiles.filter((file) => file.isHidden);
     data.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
@@ -792,9 +782,6 @@ const addHelpRequest = async (req, res, isOwner) => {
   }
 
   try {
-    const isValidCourse = await isCourseOfProject(courseId, projectId);
-    if (!isValidCourse) return res.status(400).json({ message: 'The project is not part of the course.' });
-
     // Hidden files of the project at the time of the request
     const hiddenFileSet = isOwner ? [] : await projectSrv.getAllHiddenFilesOfProject(projectId, false);
 
@@ -840,9 +827,6 @@ const hint = async (req, res, isOwner) => {
   const courseId = req.body.courseId ?? null;
 
   try {
-    const isValidCourse = await isCourseOfProject(courseId, projectId);
-    if (!isValidCourse) return res.status(400).json({ message: 'The project is not part of the course.' });
-
     const projectConfig = await projectSrv.getProjectConfig(projectId);
     const areTipsHidden = await projectSrv.isActionHidden(projectId, projectConfig, courseId, 'tips');
     if (!isOwner && areTipsHidden) return res.status(403).json({ message: 'Tips are disabled for this project.' });
