@@ -29,7 +29,7 @@ const view = computed(() => {
   if (loading.value) {
     return {
       title: 'Deine Lösung wird überprüft',
-      mood: 'neutral',
+      avatar: 'neutral',
       after:
         'Vor der Abgabe teste ich ein letztes Mal dein Programm. Für jeden bestandenen Test gibt es Punkte. Ich bin gleich so weit.',
     };
@@ -37,15 +37,15 @@ const view = computed(() => {
   if (failed.value) {
     return {
       title: 'Submission fehlgeschlagen',
-      mood: 'worried',
+      avatar: 'worried',
       before:
-        'Bitte versuche deine Aufgabe erneut abzugeben. Wenn die Submission erneut fehlschlägt, wende dich bitte an deinen Kursleiter.',
+        'Bitte versuche deine Aufgabe erneut abzugeben. Wenn die Submission erneut fehlschlägt, wende dich bitte an deine Dozierenden.',
     };
   }
   if (score.value === 1) {
     return {
       title: 'Super gemacht!',
-      mood: 'thumbUp',
+      avatar: 'thumbUp',
       before: 'Gratulation! Dein Programm hat alle Tests bestanden und du hast die maximale Punktzahl erhalten.',
       after: ide.sampleSolution ? 'Du kannst dir nun die Musterlösung anzeigen lassen.' : '',
     };
@@ -53,14 +53,14 @@ const view = computed(() => {
   if (score.value > 0) {
     return {
       title: 'Die Überprüfung ist abgeschlossen',
-      mood: 'worried',
+      avatar: 'worried',
       before: `Gut gemacht! Dein Programm erfüllt bereits ${passed.value} von ${total.value} Tests.`,
       after: improve,
     };
   }
   return {
     title: 'Die Überprüfung ist abgeschlossen',
-    mood: 'worried',
+    avatar: 'worried',
     before:
       'Leider funktioniert dein Programm noch nicht wie gewünscht. Bei keinem meiner Tests hat dein Programm die richtige Ausgabe erzeugt.',
     after: improve,
@@ -140,7 +140,7 @@ watch(open, (isOpen) => {
   <AppDialog
     v-model="open"
     :title="view.title"
-    :image="avatars[view.mood]"
+    :image="avatars[view.avatar]"
     :close-label="isBusy ? '' : 'Schliessen'"
     max-width="560"
   >

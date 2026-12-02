@@ -5,18 +5,18 @@ import { useChatStore } from '@/stores/chat';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
 import ChatLine from '@/components/ide/ChatLine.vue';
+import HistoryList from '@/components/ide/HistoryList.vue';
+import { aiLimitText } from '@/config/aiTexts';
 
 const ide = useIdeStore();
 const chat = useChatStore();
 
 const error = ref('');
 const notice = ref('');
-const showOlder = ref(false);
 
 const isUser = computed(() => ide.project.userRole === 'user');
 const canRequest = computed(() => isUser.value && ide.project.projectCompleted && !ide.project.lastSubmissionHasReview);
-const newest = computed(() => chat.reviews.at(-1));
-const older = computed(() => chat.reviews.slice(0, -1).reverse());
+const reviewsNewestFirst = computed(() => [...chat.reviews].reverse());
 
 const requestReview = async () => {
   error.value = '';
@@ -49,39 +49,26 @@ onMounted(load);
 
 <template>
   <SidebarPanel title="Code-Review">
-    <ChatMessage v-if="loadFailed" mood="worried" error>
+    <ChatMessage v-if="loadFailed" avatar="worried" error>
       Die Code-Reviews konnten nicht geladen werden.
       <div class="mt-2">
         <v-btn variant="tonal" size="small" prepend-icon="mdi-refresh" @click="load">Erneut versuchen</v-btn>
       </div>
     </ChatMessage>
-    <ChatMessage v-else-if="error" mood="worried" error>{{ error }}</ChatMessage>
-    <ChatMessage v-else-if="notice" mood="worried">{{ notice }}</ChatMessage>
-    <ChatMessage v-else-if="canRequest && chat.limitReached" mood="worried">
-      Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder
-      nutzen.
-    </ChatMessage>
-    <ChatMessage v-else-if="isUser" mood="neutral">
+    <ChatMessage v-else-if="error" avatar="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-else-if="notice" avatar="worried">{{ notice }}</ChatMessage>
+    <ChatMessage v-else-if="canRequest && chat.limitReached" avatar="worried">{{ aiLimitText }}</ChatMessage>
+    <ChatMessage v-else-if="isUser" avatar="neutral">
       Gratulation zum erfolgreichen Abschluss dieser Aufgabe. Du kannst deinen Code gerne erneut submitten, um ein neues
       Code-Review zu erhalten. Du findest untenstehend das Code-Review deiner letzten Submission.
     </ChatMessage>
 
-    <ChatLine v-if="newest" :line="newest" />
-    <p v-else-if="!error && !loadFailed" class="text-body-2 text-medium-emphasis">Noch kein Code-Review vorhanden.</p>
-
-    <template v-if="older.length">
-      <v-btn
-        variant="text"
-        :prepend-icon="showOlder ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-        class="text-none align-self-start"
-        @click="showOlder = !showOlder"
-      >
-        Ältere Code-Reviews ({{ older.length }})
-      </v-btn>
-      <template v-if="showOlder">
-        <ChatLine v-for="line in older" :key="line.id" :line="line" />
-      </template>
-    </template>
+    <HistoryList :items="reviewsNewestFirst" older-label="Ältere Code-Reviews">
+      <template #default="{ item }"><ChatLine :line="item" /></template>
+    </HistoryList>
+    <p v-if="!reviewsNewestFirst.length && !error && !loadFailed" class="text-body-2 text-medium-emphasis">
+      Noch kein Code-Review vorhanden.
+    </p>
 
     <template v-if="canRequest" #footer>
       <div class="text-body-2 text-center">Für deine letzte erfolgreiche Abgabe gibt es noch kein Code-Review.</div>

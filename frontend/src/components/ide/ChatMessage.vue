@@ -2,7 +2,7 @@
 import { avatars } from '@/config/avatars';
 
 defineProps({
-  mood: { type: String, default: 'neutral' },
+  avatar: { type: String, default: 'neutral' },
   title: { type: String, default: '' },
   subtitle: { type: String, default: '' },
   error: { type: Boolean, default: false },
@@ -12,7 +12,7 @@ defineProps({
 
 <template>
   <div class="d-flex align-start ga-3" :class="{ 'flex-row-reverse': end }">
-    <v-avatar :image="avatars[mood]" size="56" rounded="0" />
+    <v-avatar :image="avatars[avatar]" size="56" rounded="0" />
     <v-sheet border rounded="lg" class="flex-grow-1 pa-3 text-body-2 message-text" :class="{ 'message-error': error }">
       <div v-if="title || subtitle || $slots.title" class="mb-2">
         <slot name="title">

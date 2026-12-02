@@ -111,7 +111,6 @@ watch([() => route.params.projectId, period], loadStats, { immediate: true });
       <BackButton :fallback="ownProjects" />
       <div>
         <h1 class="text-h4">Project statistics</h1>
-        <div class="text-medium-emphasis">#{{ route.params.projectId }}</div>
       </div>
       <v-spacer />
       <v-date-input

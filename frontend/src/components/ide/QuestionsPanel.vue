@@ -5,6 +5,8 @@ import { useChatStore } from '@/stores/chat';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
 import ChatLine from '@/components/ide/ChatLine.vue';
+import HistoryList from '@/components/ide/HistoryList.vue';
+import { aiLimitText } from '@/config/aiTexts';
 
 const ide = useIdeStore();
 const chat = useChatStore();
@@ -14,7 +16,6 @@ const pending = ref('');
 // lecturer, ai or answer
 const loading = ref(null);
 const error = ref('');
-const showOlder = ref(false);
 
 const isUser = computed(() => ide.project.userRole === 'user');
 const isHelpRequest = computed(() => ide.project.userRole === 'help');
@@ -32,8 +33,6 @@ const conversations = computed(() => {
   }
   return [...groups.values()].sort((a, b) => b.at(-1).id - a.at(-1).id);
 });
-const newest = computed(() => conversations.value[0] ?? []);
-const older = computed(() => conversations.value.slice(1));
 
 const send = async (action) => {
   const message = text.value.trim();
@@ -76,53 +75,38 @@ onMounted(load);
 
 <template>
   <SidebarPanel title="Fragen zur Aufgabe">
-    <ChatMessage v-if="loadFailed" mood="worried" error>
+    <ChatMessage v-if="loadFailed" avatar="worried" error>
       Die Fragen konnten nicht geladen werden.
       <div class="mt-2">
         <v-btn variant="tonal" size="small" prepend-icon="mdi-refresh" @click="load">Erneut versuchen</v-btn>
       </div>
     </ChatMessage>
-    <ChatMessage v-else-if="error" mood="worried" error>{{ error }}</ChatMessage>
-    <ChatMessage v-else-if="isLimitShown" mood="worried">
-      Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder
-      nutzen.
-    </ChatMessage>
-    <ChatMessage v-else-if="isUser && !canAskLecturer" mood="neutral">
+    <ChatMessage v-else-if="error" avatar="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-else-if="isLimitShown" avatar="worried">{{ aiLimitText }}</ChatMessage>
+    <ChatMessage v-else-if="isUser && !canAskLecturer" avatar="neutral">
       Hier kannst du Fragen an den AI-Assistenten stellen. Er hilft dir bei allgemeinen Fragen und beim Verständnis der
       Aufgabe.
     </ChatMessage>
-    <ChatMessage v-else-if="isUser" mood="neutral">
-      Nutze die Chat-Funktion, falls dir die anderen Helper-Systeme nicht weiterhelfen. Falls du eine Frage an den
+    <ChatMessage v-else-if="isUser" avatar="neutral">
+      Nutze die Chat-Funktion, falls dir die anderen Helper-Systeme nicht weiterhelfen. Falls du eine Frage an die
       Dozierenden stellst, erhältst du eine E-Mail, sobald deine Frage beantwortet wurde.
     </ChatMessage>
 
     <!-- Newest question first, Roby answers while loading -->
     <template v-if="loading === 'ai'">
-      <ChatMessage mood="student" end title="Frage an den AI-Assistenten">{{ pending }}</ChatMessage>
-      <ChatMessage mood="neutral">Deine Frage wird geprüft. Ich melde mich gleich...</ChatMessage>
+      <ChatMessage avatar="student" end title="Frage an den AI-Assistenten">{{ pending }}</ChatMessage>
+      <ChatMessage avatar="neutral">Deine Frage wird geprüft. Ich melde mich gleich...</ChatMessage>
     </template>
-    <ChatLine v-for="line in newest" :key="line.id" :line="line" />
+    <HistoryList :items="conversations" older-label="Ältere Fragen und Antworten" :item-key="(lines) => lines[0].id">
+      <template #default="{ item, older }">
+        <v-divider v-if="older" />
+        <ChatLine v-for="line in item" :key="line.id" :line="line" />
+      </template>
+    </HistoryList>
 
     <p v-if="!conversations.length && !isUser && !loadFailed" class="text-body-2 text-medium-emphasis">
       Noch keine Fragen.
     </p>
-
-    <template v-if="older.length">
-      <v-btn
-        variant="text"
-        :prepend-icon="showOlder ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-        class="text-none align-self-start"
-        @click="showOlder = !showOlder"
-      >
-        Ältere Fragen und Antworten ({{ older.length }})
-      </v-btn>
-      <template v-if="showOlder">
-        <template v-for="conversation in older" :key="conversation[0].id">
-          <v-divider />
-          <ChatLine v-for="line in conversation" :key="line.id" :line="line" />
-        </template>
-      </template>
-    </template>
 
     <template v-if="isUser && (canAskLecturer || canAskAi)" #footer>
       <v-textarea
@@ -145,7 +129,7 @@ onMounted(load);
           :disabled="!hasText || !!loading"
           @click="send('lecturer')"
         >
-          Dozent fragen
+          Dozierende fragen
         </v-btn>
         <v-btn
           v-if="canAskAi"
@@ -164,7 +148,7 @@ onMounted(load);
     <template v-else-if="isHelpRequest" #footer>
       <v-textarea
         v-model="text"
-        label="Antwort an den Studenten"
+        label="Deine Antwort"
         rows="3"
         max-rows="8"
         auto-grow

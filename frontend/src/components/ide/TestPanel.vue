@@ -5,6 +5,7 @@ import { useRunStore } from '@/stores/run';
 import { useTestStore } from '@/stores/test';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
+import CodeBlock from '@/components/ide/CodeBlock.vue';
 import TeacherHtml from '@/components/ide/TeacherHtml.vue';
 
 const props = defineProps({
@@ -55,32 +56,32 @@ const summary = computed(() => {
 const roby = computed(() => {
   switch (test.status) {
     case 'running':
-      return { mood: 'neutral', text: 'Ich bearbeite nun deinen Code.' };
+      return { avatar: 'neutral', text: 'Ich bearbeite nun deinen Code.' };
     case 'passed':
       return {
-        mood: 'thumbUp',
+        avatar: 'thumbUp',
         html: ide.config.Testing?.onSuccess,
         text: 'Super, dein Programm hat alle Tests bestanden!',
       };
     case 'failed':
       return {
-        mood: 'worried',
+        avatar: 'worried',
         text: 'Dein Programm besteht noch nicht alle Tests. Bei den rot markierten Tests siehst du, was noch fehlt.',
       };
     case 'compileError':
       return {
-        mood: 'worried',
+        avatar: 'worried',
         text: 'Dein Programm kompiliert nicht. Den Fehler findest du in der Ausgabe, die Zeile ist im Editor rot markiert.',
       };
     case 'error':
       return {
-        mood: 'worried',
+        avatar: 'worried',
         error: true,
         text: 'Bei der Überprüfung ist ein Fehler aufgetreten. Bitte versuche es erneut. Wenn der Fehler bleibt, wende dich an deine Kursleitung.',
       };
     default:
       return {
-        mood: 'neutral',
+        avatar: 'neutral',
         text: 'Damit du deine Lösung abgeben kannst, muss dein Programm alle Tests bestehen.',
       };
   }
@@ -125,7 +126,7 @@ watch(
     </template>
 
     <!-- Feedback and tests -->
-    <ChatMessage :mood="roby.mood" :error="roby.error">
+    <ChatMessage :avatar="roby.avatar" :error="roby.error">
       <TeacherHtml v-if="roby.html" :html="roby.html" />
       <template v-else>{{ roby.text }}</template>
     </ChatMessage>
@@ -159,17 +160,17 @@ watch(
           </v-expansion-panel-title>
 
           <v-expansion-panel-text>
-            <ChatMessage v-if="row.note" :mood="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
+            <ChatMessage v-if="row.note" :avatar="row.status === 'success' ? 'thumbUp' : 'worried'" class="mb-4">
               <TeacherHtml :html="row.note" />
             </ChatMessage>
 
             <div v-for="block in ioBlocks(row)" :key="block.label" class="mb-3">
               <div class="text-caption text-medium-emphasis mb-1">{{ block.label }}</div>
-              <v-sheet color="surface-light" rounded class="io-text pa-2">
+              <CodeBlock>
                 <template v-if="block.text">{{ block.text }}</template>
                 <span v-else-if="block.hint" class="text-error">{{ block.hint }}</span>
                 <span v-else class="text-disabled">(keine Ausgabe)</span>
-              </v-sheet>
+              </CodeBlock>
             </div>
           </v-expansion-panel-text>
         </v-expansion-panel>
@@ -202,14 +203,3 @@ watch(
     </template>
   </SidebarPanel>
 </template>
-
-<style scoped>
-.io-text {
-  font-family: 'Cascadia Mono', Consolas, Menlo, 'DejaVu Sans Mono', monospace;
-  font-size: 0.875rem;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 240px;
-  overflow-y: auto;
-}
-</style>

@@ -4,6 +4,8 @@ import { useIdeStore } from '@/stores/ide';
 import { useRunStore } from '@/stores/run';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
+import CodeBlock from '@/components/ide/CodeBlock.vue';
+import { aiLimitText } from '@/config/aiTexts';
 
 const ide = useIdeStore();
 const run = useRunStore();
@@ -19,12 +21,12 @@ const texts = {
 
 const roby = computed(() => {
   const compilation = run.compilation;
-  if (!compilation) return { mood: 'neutral', text: texts.info };
-  if (compilation.changed) return { mood: 'neutral', text: texts.changed };
-  return compilation.error ? { mood: 'worried', text: texts.error } : { mood: 'thumbUp', text: texts.success };
+  if (!compilation) return { avatar: 'neutral', text: texts.info };
+  if (compilation.changed) return { avatar: 'neutral', text: texts.changed };
+  return compilation.error ? { avatar: 'worried', text: texts.error } : { avatar: 'thumbUp', text: texts.success };
 });
 
-const explanationMoods = { loading: 'neutral', done: 'idea', limit: 'worried', error: 'worried' };
+const explanationAvatars = { loading: 'neutral', done: 'idea', limit: 'worried', error: 'worried' };
 
 // Errors of a test are explained once the tab is opened
 const canExplain = computed(() => ide.project.userRole === 'user' && !ide.isActionHidden('ai-compiler'));
@@ -39,12 +41,12 @@ watch(
 
 <template>
   <SidebarPanel title="Compiler-Meldungen">
-    <ChatMessage :mood="roby.mood">{{ roby.text }}</ChatMessage>
+    <ChatMessage :avatar="roby.avatar">{{ roby.text }}</ChatMessage>
 
     <!-- The error with its explanation, outdated after an edit -->
     <ChatMessage
       v-if="run.compilation?.error"
-      :mood="explanationMoods[run.compilation.explanationStatus] ?? 'neutral'"
+      :avatar="explanationAvatars[run.compilation.explanationStatus] ?? 'neutral'"
       :title="run.compilation.explanationStatus === 'done' ? 'Erklärung' : ''"
       :class="{ 'opacity-50': run.compilation.changed }"
     >
@@ -54,25 +56,11 @@ watch(
           <v-progress-linear indeterminate color="primary" class="mt-2" />
         </template>
         <template v-else-if="run.compilation.explanationStatus === 'done'">{{ run.compilation.explanation }}</template>
-        <template v-else-if="run.compilation.explanationStatus === 'limit'">
-          Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche
-          wieder nutzen.
-        </template>
+        <template v-else-if="run.compilation.explanationStatus === 'limit'">{{ aiLimitText }}</template>
         <span v-else class="text-error">Die Erklärung konnte nicht geladen werden.</span>
       </div>
-      <v-sheet color="surface-light" rounded class="compiler-output pa-2">{{ run.compilation.output }}</v-sheet>
+      <CodeBlock max-height="400px">{{ run.compilation.output }}</CodeBlock>
       <div class="text-caption text-medium-emphasis mt-1">Die Zeilen mit Fehlern sind im Editor rot markiert.</div>
     </ChatMessage>
   </SidebarPanel>
 </template>
-
-<style scoped>
-.compiler-output {
-  font-family: 'Cascadia Mono', Consolas, Menlo, 'DejaVu Sans Mono', monospace;
-  font-size: 0.875rem;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 400px;
-  overflow-y: auto;
-}
-</style>

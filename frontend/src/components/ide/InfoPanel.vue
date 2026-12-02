@@ -32,7 +32,7 @@ const helpers = computed(() => props.tabs.filter((tab) => texts[tab.slug]));
       In diesem Tab werden dir die einzelnen Helper-Systeme der rechten Navigationsleiste erläutert.
     </p>
 
-    <ChatMessage v-for="helper in helpers" :key="helper.slug" mood="idea">
+    <ChatMessage v-for="helper in helpers" :key="helper.slug" avatar="idea">
       <template #title>
         <v-btn
           :prepend-icon="helper.icon"

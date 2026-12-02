@@ -4,6 +4,8 @@ import { useIdeStore } from '@/stores/ide';
 import { useChatStore } from '@/stores/chat';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
+import CodeBlock from '@/components/ide/CodeBlock.vue';
+import { aiLimitText } from '@/config/aiTexts';
 
 const props = defineProps({
   // Selected code of the editor
@@ -49,24 +51,21 @@ const explain = async () => {
 
 <template>
   <SidebarPanel title="Erklärungen zum Code">
-    <ChatMessage v-if="error" mood="worried" error>{{ error }}</ChatMessage>
-    <ChatMessage v-else-if="notice" mood="worried">{{ notice }}</ChatMessage>
-    <ChatMessage v-else-if="isUser && chat.limitReached" mood="worried">
-      Du hast dein Limit für Anfragen an den AI-Assistenten erreicht. Du kannst diesen Service ab nächster Woche wieder
-      nutzen.
-    </ChatMessage>
-    <ChatMessage v-else-if="loading" mood="neutral">
+    <ChatMessage v-if="error" avatar="worried" error>{{ error }}</ChatMessage>
+    <ChatMessage v-else-if="notice" avatar="worried">{{ notice }}</ChatMessage>
+    <ChatMessage v-else-if="isUser && chat.limitReached" avatar="worried">{{ aiLimitText }}</ChatMessage>
+    <ChatMessage v-else-if="loading" avatar="neutral">
       Die Erklärung für den ausgewählten Code wird geladen...
       <v-progress-linear indeterminate color="primary" class="mt-2" />
     </ChatMessage>
-    <ChatMessage v-else mood="neutral">
+    <ChatMessage v-else avatar="neutral">
       Gerne erkläre ich dir deinen Code genauer. Bitte markiere den Code, welchen du erklärt haben willst und drücke auf
       den untenstehenden Button. Die aktuellste Erklärung wird dir jeweils zu oberst angezeigt.
     </ChatMessage>
 
     <!-- Newest first -->
-    <ChatMessage v-for="item in chat.explanations" :key="item.id" mood="idea" title="Erklärung">
-      <v-sheet color="surface-light" rounded class="selected-code pa-2 mb-3">{{ item.selection }}</v-sheet>
+    <ChatMessage v-for="item in chat.explanations" :key="item.id" avatar="idea" title="Erklärung">
+      <CodeBlock max-height="200px" class="mb-3">{{ item.selection }}</CodeBlock>
       {{ item.text }}
     </ChatMessage>
 
@@ -85,14 +84,3 @@ const explain = async () => {
     </template>
   </SidebarPanel>
 </template>
-
-<style scoped>
-.selected-code {
-  font-family: 'Cascadia Mono', Consolas, Menlo, 'DejaVu Sans Mono', monospace;
-  font-size: 0.875rem;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 200px;
-  overflow-y: auto;
-}
-</style>

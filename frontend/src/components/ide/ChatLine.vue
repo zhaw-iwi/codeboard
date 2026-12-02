@@ -23,27 +23,27 @@ const view = computed(() => {
   const author = line.author?.name || line.author?.username;
   switch (line.type) {
     case 'hint':
-      return { mood: 'idea', title: line.card?.cardHeader ?? 'Tipp', html: line.card?.cardBody };
+      return { avatar: 'idea', title: line.card?.cardHeader ?? 'Tipp', html: line.card?.cardBody };
     case 'hintChatbot':
-      return { mood: 'idea', title: 'AI-Tipp', text: line.card?.cardBody };
+      return { avatar: 'idea', title: 'AI-Tipp', text: line.card?.cardBody };
     case 'helpRequest':
-      return { mood: 'student', end: true, title: 'Frage an die Dozierenden', text: line.card?.cardBody };
+      return { avatar: 'student', end: true, title: 'Frage an die Dozierenden', text: line.card?.cardBody };
     case 'helpChatbot':
-      return { mood: 'student', end: true, title: 'Frage an den AI-Assistenten', text: line.card?.cardBody };
+      return { avatar: 'student', end: true, title: 'Frage an den AI-Assistenten', text: line.card?.cardBody };
     case 'helpChatbotAnswer':
-      return { mood: 'neutral', title: author, text: line.card?.cardBody };
+      return { avatar: 'neutral', title: author, text: line.card?.cardBody };
     case 'helpRequestAnswer':
-      return { mood: 'teacher', title: author, text: line.message };
+      return { avatar: 'teacher', title: author, text: line.message };
     case 'codeReview':
-      return { mood: 'idea', title: 'Code-Review', text: line.message };
+      return { avatar: 'idea', title: 'Code-Review', text: line.message };
     default:
-      return { mood: 'neutral', title: author, text: line.message };
+      return { avatar: 'neutral', title: author, text: line.message };
   }
 });
 </script>
 
 <template>
-  <ChatMessage :mood="view.mood" :end="view.end" :title="view.title" :subtitle="formatDate(line.createdAt)">
+  <ChatMessage :avatar="view.avatar" :end="view.end" :title="view.title" :subtitle="formatDate(line.createdAt)">
     <TeacherHtml v-if="view.html !== undefined" :html="view.html" />
     <template v-else>{{ view.text }}</template>
   </ChatMessage>
