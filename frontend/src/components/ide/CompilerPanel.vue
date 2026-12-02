@@ -5,6 +5,8 @@ import { useRunStore } from '@/stores/run';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
 import CodeBlock from '@/components/ide/CodeBlock.vue';
+import TeacherHtml from '@/components/ide/TeacherHtml.vue';
+import { markdownToHtml } from '@/config/markdown';
 import { aiLimitText } from '@/config/aiTexts';
 
 const ide = useIdeStore();
@@ -55,7 +57,10 @@ watch(
           Die Erklärung für den Fehler wird geladen...
           <v-progress-linear indeterminate color="primary" class="mt-2" />
         </template>
-        <template v-else-if="run.compilation.explanationStatus === 'done'">{{ run.compilation.explanation }}</template>
+        <TeacherHtml
+          v-else-if="run.compilation.explanationStatus === 'done'"
+          :html="markdownToHtml(run.compilation.explanation)"
+        />
         <template v-else-if="run.compilation.explanationStatus === 'limit'">{{ aiLimitText }}</template>
         <span v-else class="text-error">Die Erklärung konnte nicht geladen werden.</span>
       </div>

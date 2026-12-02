@@ -62,6 +62,10 @@ watch(content, highlight);
   margin-bottom: 0.75em;
 }
 
+.teacher-html :deep(> :last-child) {
+  margin-bottom: 0;
+}
+
 .teacher-html :deep(ul) {
   list-style: disc;
   padding-left: 1.5em;

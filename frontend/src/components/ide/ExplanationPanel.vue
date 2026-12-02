@@ -5,6 +5,8 @@ import { useChatStore } from '@/stores/chat';
 import SidebarPanel from '@/components/ide/SidebarPanel.vue';
 import ChatMessage from '@/components/ide/ChatMessage.vue';
 import CodeBlock from '@/components/ide/CodeBlock.vue';
+import TeacherHtml from '@/components/ide/TeacherHtml.vue';
+import { markdownToHtml } from '@/config/markdown';
 import { aiLimitText } from '@/config/aiTexts';
 
 const props = defineProps({
@@ -66,7 +68,7 @@ const explain = async () => {
     <!-- Newest first -->
     <ChatMessage v-for="item in chat.explanations" :key="item.id" avatar="idea" title="Erklärung">
       <CodeBlock max-height="200px" class="mb-3">{{ item.selection }}</CodeBlock>
-      {{ item.text }}
+      <TeacherHtml :html="markdownToHtml(item.text)" />
     </ChatMessage>
 
     <template v-if="isUser" #footer>

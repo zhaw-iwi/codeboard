@@ -27,6 +27,7 @@
     "chart.js": "^4.6.2",
     "codemirror": "^6.0.2",
     "dompurify": "^3.5.0",
+    "markdown-it": "^15.0.3",
     "pinia": "^4.1.0",
     "prettier": "^3.10.1",
     "prettier-plugin-java": "^2.12.0",

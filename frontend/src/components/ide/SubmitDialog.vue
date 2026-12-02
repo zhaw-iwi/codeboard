@@ -6,6 +6,8 @@ import { useRunStore } from '@/stores/run';
 import { useChatStore } from '@/stores/chat';
 import { avatars } from '@/config/avatars';
 import AppDialog from '@/components/AppDialog.vue';
+import TeacherHtml from '@/components/ide/TeacherHtml.vue';
+import { markdownToHtml } from '@/config/markdown';
 
 const open = defineModel({ type: Boolean });
 const emit = defineEmits(['open-tab']);
@@ -171,7 +173,7 @@ watch(open, (isOpen) => {
           <p class="mb-2">Moment, ich schaue mir deine Abgabe noch etwas genauer an.</p>
           <v-progress-linear indeterminate color="primary" />
         </template>
-        <p v-else-if="reviewStatus === 'done'" class="review">{{ review }}</p>
+        <TeacherHtml v-else-if="reviewStatus === 'done'" :html="markdownToHtml(review)" />
         <p v-else-if="reviewStatus === 'limit'">
           Es tut mir leid, aber ich kann dir momentan kein Code-Review geben, da du dein Anfragelimit erreicht hast. Du
           kannst diesen Service ab nächster Woche wieder nutzen.
@@ -194,9 +196,3 @@ watch(open, (isOpen) => {
     </v-card-actions>
   </AppDialog>
 </template>
-
-<style scoped>
-.review {
-  white-space: pre-line;
-}
-</style>
