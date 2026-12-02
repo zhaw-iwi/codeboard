@@ -23,8 +23,10 @@ const compilerSchema = new Schema({
 
 const compilerModel = mongoose.model('compilerlog', compilerSchema);
 
-const compileActions = ['compile', 'compileandrun'];
-const runActions = ['run', 'compileandrun'];
+// Python has no compiler: its compile action runs the program
+const isPython = /^Python/;
+const compilations = { action: { $in: ['compile', 'compileandrun'] }, language: { $not: isPython } };
+const runs = { $or: [{ action: { $in: ['run', 'compileandrun'] } }, { action: 'compile', language: isPython }] };
 
 const pageViewSchema = new Schema({
   pageCode: String,
@@ -58,7 +60,7 @@ const getUserName = (req) => {
 const addActionLog = (req, startTime, data, error) => {
   const endTime = new Date();
   const fileCount = data.files ? ' - number of files ' + data.files.length : '';
-  const isFirstTime = data.id == null || (data.language === 'Eiffel' && data.clean);
+  const isFirstTime = data.id == null;
 
   const log = new compilerModel({
     id: data.id,
@@ -111,9 +113,9 @@ const perUser = (dateField) => ({
   countProjectAccess: { $sum: 1 },
 });
 
-const compilerStatsPerDay = (action, projectId, range) =>
+const compilerStatsPerDay = (actions, projectId, range) =>
   compilerModel.aggregate([
-    { $match: { $and: [{ action }, { endTime: range }, { projectId: parseInt(projectId) }] } },
+    { $match: { $and: [actions, { endTime: range }, { projectId: parseInt(projectId) }] } },
     {
       $group: {
         _id: perDay('$startTime'),
@@ -128,7 +130,7 @@ const compilerStatsPerDay = (action, projectId, range) =>
 
 const compilerUsers = (actions, projectId, range) =>
   compilerModel.aggregate([
-    { $match: { $and: [{ projectId: parseInt(projectId) }, { action: { $in: actions } }, { endTime: range }] } },
+    { $match: { $and: [{ projectId: parseInt(projectId) }, actions, { endTime: range }] } },
     { $group: perUser('$startTime') },
   ]);
 
@@ -138,8 +140,8 @@ const compilerUsers = (actions, projectId, range) =>
 const showCompilationPerDayLogs = async (projectId, startDate, endDate) => {
   const range = dateRange(startDate, endDate);
   return {
-    compilerLogs: await compilerStatsPerDay({ $in: compileActions }, projectId, range),
-    compilerRunLogs: await compilerStatsPerDay({ $in: runActions }, projectId, range),
+    compilerLogs: await compilerStatsPerDay(compilations, projectId, range),
+    compilerRunLogs: await compilerStatsPerDay(runs, projectId, range),
   };
 };
 
@@ -149,8 +151,8 @@ const showCompilationPerDayLogs = async (projectId, startDate, endDate) => {
 const showCompilerActivityPerProject = async (projectId, startDate, endDate) => {
   const range = dateRange(startDate, endDate);
   return {
-    compilerLogs: await compilerUsers(compileActions, projectId, range),
-    compilerRunLogs: await compilerUsers(runActions, projectId, range),
+    compilerLogs: await compilerUsers(compilations, projectId, range),
+    compilerRunLogs: await compilerUsers(runs, projectId, range),
   };
 };
 

@@ -515,8 +515,9 @@ const runAction = async (req, res) => {
   const isIoTest = data.testData?.method === 'ioTest';
   if (isTest && !isIoTest) return res.status(400).json({ message: 'Keine Testdaten vorhanden.' });
 
-  // Duration of the action for the log
+  // Duration of the action for the log; tests change data.action for Mantra, the log keeps the requested one
   const start = logSrv.startTimer();
+  const requestedAction = data.action;
 
   try {
     let result;
@@ -524,12 +525,12 @@ const runAction = async (req, res) => {
     else if (isTest) result = await testingSrv.ioTestSingle(data);
     else result = await mantraSrv.executeCommand(data);
 
-    logSrv.addActionLog(req, start, data, '');
+    logSrv.addActionLog(req, start, { ...data, action: requestedAction }, '');
     rememberContainer(req, result);
     res.status(200).json(result);
   } catch (err) {
     console.log(err);
-    logSrv.addActionLog(req, start, data, ' error ' + err?.message);
+    logSrv.addActionLog(req, start, { ...data, action: requestedAction }, ' error ' + err?.message);
     sendMantraError(res, err, 'Error while running the action.');
   }
 };
