@@ -19,6 +19,7 @@ const mantraSrv = require('../services/mantraSrv.js');
 const testingSrv = require('../services/testingSrv.js');
 const logSrv = require('../services/logSrv.js');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
+const { logRequestError } = require('../logger.js');
 
 const languages = ['Java', 'Java-JUnit', 'Python', 'Python-UnitTest'];
 const maxQuestionLength = 2000;
@@ -67,7 +68,7 @@ const getProjectSettings = async (req, res) => {
     logSrv.addPageLog(logSrv.events.accessProjectProfileEvent(req));
     res.status(200).json(prj);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the project settings.' });
   }
 };
@@ -107,7 +108,7 @@ const getFullProject = async (req, res) => {
 
     res.status(200).json(prj);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching project data.' });
   }
 };
@@ -172,7 +173,7 @@ const getLimitedProject = async (req, res) => {
 
     res.status(200).json(project);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching limited project data.' });
   }
 };
@@ -190,7 +191,7 @@ const getSampleSolution = async (req, res) => {
 
     res.status(200).json(sampleSolution.content);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the sample solution.' });
   }
 };
@@ -237,7 +238,7 @@ const getUserProject = async (req, res) => {
       lastSubmissionHasReview: !!submission?.hasCodeReview,
     });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the user version of the project.' });
   }
 };
@@ -297,7 +298,7 @@ const putProjectSettings = async (req, res) => {
     logSrv.addPageLog(logSrv.events.updateProjectProfileEvent(req));
     res.status(200).json({ message: 'Project data saved.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while updating the project settings.' });
   }
 };
@@ -320,7 +321,7 @@ const deleteProject = async (req, res) => {
 
     res.status(200).json({ message: 'Project successfully deleted.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while deleting the project.' });
   }
 };
@@ -349,7 +350,7 @@ const createProjectForUser = async (req, res) => {
     logSrv.addPageLog(logSrv.events.createProjectEvent(req, project.id));
     res.status(201).json({ message: 'Successfully created project.', id: project.id });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     logSrv.addPageLog(logSrv.events.failedCreateProjectEvent(req));
     res.status(500).json({ message: 'Error while creating the project.' });
   }
@@ -410,7 +411,7 @@ const putProject = async (req, res) => {
 
     res.status(200).json({ message: 'Project successfully updated.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while updating the project.' });
   }
 };
@@ -441,7 +442,7 @@ const putProjectForUser = async (req, res) => {
     await userProject.update({ lastUId, files });
     res.status(200).json({ message });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while saving the user version of the project.' });
   }
 };
@@ -489,7 +490,7 @@ const getUserProjects = async (req, res) => {
 
     res.status(200).json(usr);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching user projects.' });
   }
 };
@@ -531,7 +532,7 @@ const runAction = async (req, res) => {
     rememberContainer(req, result);
     res.status(200).json(result);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     logSrv.addActionLog(req, start, { ...data, action: requestedAction }, ' error ' + err?.message);
     sendMantraError(res, err, 'Error while running the action.');
   }
@@ -553,7 +554,7 @@ const runLimitedActionOnProject = async (req, res) => {
       const protectedFiles = await projectSrv.getProtectedFilesOfProject(projectId);
       req.body.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
     } catch (err) {
-      console.log(err);
+      logRequestError(req, err);
       return res.status(500).json({ message: 'Error while loading the project files.' });
     }
   }
@@ -568,7 +569,7 @@ const runLimitedActionOnProject = async (req, res) => {
       if (!projectTest) return res.status(400).json({ message: 'The test does not exist.' });
       req.body.testData = { ...projectTest, method: 'ioTest', id: req.body.testData.id };
     } catch (err) {
-      console.log(err);
+      logRequestError(req, err);
       return res.status(500).json({ message: 'Error while loading the tests.' });
     }
   }
@@ -591,7 +592,7 @@ const startContainer = async (req, res) => {
     await mantraSrv.startContainer(req.url, req.params.mantraId, req.params.containerId);
     res.status(200).json({ message: 'Container started.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     sendMantraError(res, err, 'The container could not be started.');
   }
 };
@@ -604,7 +605,7 @@ const stopContainer = async (req, res) => {
     await mantraSrv.stopContainer(req.url, req.params.mantraId, req.params.containerId);
     res.status(200).json({ message: 'Container stopped.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     sendMantraError(res, err, 'The container could not be stopped.');
   }
 };
@@ -662,7 +663,7 @@ const initLtiSession = async (req, res) => {
     const path = course ? `/courses/${course.id}/projects/${projectId}` : `/projects/${projectId}`;
     res.redirect(`${path}?${query}`);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({
       message: 'Error while creating an LTI session. Please try again. If the error persists, please contact support.',
     });
@@ -736,7 +737,7 @@ const submit = async (req, res, isOwner) => {
 
     res.status(200).json({ message: 'Your solution was successfully submitted.', data: submission.dataValues });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     sendMantraError(res, err, 'Error while submitting the solution.');
   }
 };
@@ -757,7 +758,7 @@ const getAllSubmissions = async (req, res) => {
     const data = await submissionSrv.getAllSubmissionsForProject(req.params.projectId, userId);
     res.status(200).json(data);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching submission data.' });
   }
 };
@@ -772,7 +773,7 @@ const getSubmission = async (req, res) => {
     submission.userRole = 'submission';
     res.status(200).json(submission);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the submission.' });
   }
 };
@@ -825,7 +826,7 @@ const addHelpRequest = async (req, res, isOwner) => {
 
     res.status(200).json(chatLine);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while creating the help request.' });
   }
 };
@@ -877,7 +878,7 @@ const requestHint = async (req, res) => {
 
     res.status(200).json(chatLine);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while sending a tip.' });
   }
 };
@@ -902,7 +903,7 @@ const updateHelpRequest = async (req, res) => {
     await helpRequest.update({ status });
     res.status(200).json(helpRequest);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while updating the help request.' });
   }
 };
@@ -935,7 +936,7 @@ const getAllHelpRequests = async (req, res) => {
 
     res.status(200).json(data);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching help request data.' });
   }
 };
@@ -953,7 +954,7 @@ const getHelpRequest = async (req, res) => {
     helpRequest.userRole = 'help';
     res.status(200).json(helpRequest);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the help request.' });
   }
 };
@@ -976,7 +977,7 @@ const getAllUserProjectsForProject = async (req, res) => {
     });
     res.status(200).json(result);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the user projects.' });
   }
 };
@@ -1049,7 +1050,7 @@ const getUserProjectForProject = async (req, res) => {
       updatedAt: userProject.updatedAt,
     });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the user version of the project.' });
   }
 };

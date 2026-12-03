@@ -10,6 +10,7 @@
 const db = require('../models');
 const chatSrv = require('../services/chatSrv.js');
 const userSrv = require('../services/userSrv.js');
+const { logRequestError } = require('../logger.js');
 
 /**
  * Answer of a project owner in the chat of a user: refers to the newest help request of the user
@@ -43,7 +44,7 @@ const addChatLine = async (req, res) => {
 
     res.status(200).json(chatLine);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while sending the answer.' });
   }
 };
@@ -58,7 +59,7 @@ const getChatHistory = async (req, res) => {
     const chatLines = await chatSrv.getChatLines(req.params.username, req.params.projectId);
     res.status(200).json({ data: chatLines });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the chat.' });
   }
 };

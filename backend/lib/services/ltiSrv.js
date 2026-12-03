@@ -7,6 +7,7 @@ const db = require('../models');
 const crypto = require('crypto');
 const oauthSignature = require('oauth-signature');
 const config = require('../config/config.js');
+const { logError } = require('../logger.js');
 
 const rfc3986 = new oauthSignature.Rfc3986();
 
@@ -158,7 +159,7 @@ const sendGrade = async (grade, sourcedId, url, key, secret) => {
  */
 const submitGradeToLtiToolConsumer = async (projectId, ltiSessionId, ltiUser, ltiNonce, grade) => {
   const fail = (message, reason) => {
-    console.log(`LTI grade of project ${projectId} (LTI session ${ltiSessionId}) not submitted:`, reason);
+    logError(`LTI grade of project ${projectId} (LTI session ${ltiSessionId}) not submitted`, reason);
     return { success: false, message };
   };
 

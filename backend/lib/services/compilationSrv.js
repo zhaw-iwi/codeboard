@@ -13,6 +13,7 @@ const { CompilationError } = require('../models');
 const projectSrv = require('./projectSrv.js');
 const mantraSrv = require('./mantraSrv.js');
 const config = require('../config/config.js');
+const { logError } = require('../logger.js');
 
 /**
  * Stores a compilation error with the user files and the hidden files of the project,
@@ -63,7 +64,7 @@ const compile = async (data) => {
       );
       compResult.compilationErrorId = compilationError.id;
     } catch (err) {
-      console.log('Error while storing the compilation error:', err);
+      logError('Error while storing the compilation error', err);
     }
   }
   return compResult;

@@ -13,10 +13,11 @@ const mongoose = require('mongoose');
 const passport = require('passport');
 const httpProxy = require('http-proxy');
 const config = require('./lib/config/config.js');
+const { logError } = require('./lib/logger.js');
 const env = config.env;
 
 const exitOnStartupError = (err) => {
-  console.error('Codeboard server could not start:', err);
+  logError('Codeboard server could not start', err);
   process.exit(1);
 };
 
@@ -46,7 +47,7 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 // Mongo DB for the logs
 (async () => {
   await mongoose.connect(config.mongo.uri, config.mongo.options);
-  console.log('Connected to Mongo DB for logging');
+  console.log('Connected to Mongo DB for stats and logs');
 })().catch(exitOnStartupError);
 
 // kept for the login check of WebSocket upgrades
@@ -73,11 +74,12 @@ require('./lib/config/passport.js');
 
 const server = http.createServer(app);
 
-// forwards WebSocket requests directly to the Docker daemon of Mantra
-const wsLoadBalancer = httpProxy.createProxyServer({
+const mantraWsProxy = httpProxy.createProxyServer({
   target: 'ws://' + config.mantra.ip + ':' + config.mantra.port,
   changeOrigin: true,
 });
+mantraWsProxy.on('error', (err) => logError('WebSocket proxy error', err));
+
 // Only the output streams of Mantra containers, never other Docker API paths
 const streamPath = /^\/containers\/[0-9a-f]{64}\/attach\/ws$/;
 const rejectUpgrade = (socket, status) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
@@ -96,13 +98,10 @@ server.on('upgrade', (req, socket, head) => {
     const mantraParam = new URL(req.url, 'http://localhost').searchParams.get('mantra') ?? '';
     const mantraNode = mantraParam.replace(/[^\w-]/g, '');
     req.headers.cookie = `${config.mantra.cookieName}=${mantraNode}`;
-    wsLoadBalancer.ws(req, socket, head);
-  });
-});
 
-wsLoadBalancer.on('error', (err) => {
-  console.log(new Date().toLocaleString('en-US') + ' HTTP-Proxy Error:');
-  console.log(err);
+    // Forward the WebSocket upgrade to Mantra
+    mantraWsProxy.ws(req, socket, head);
+  });
 });
 
 // routes after the static files, otherwise the files aren't served

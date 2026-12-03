@@ -14,7 +14,7 @@ const isLocalDb = ['localhost', '127.0.0.1', '::1'].includes(config.db.host);
 const sequelize = new Sequelize(config.db.database, config.db.username, config.db.password, {
   host: config.db.host,
   port: config.db.port,
-  logging: config.env === 'development' ? console.log : false,
+  logging: config.db.logging ? console.log : false,
   dialect: 'mysql',
   dialectOptions: { allowPublicKeyRetrieval: isLocalDb },
 });

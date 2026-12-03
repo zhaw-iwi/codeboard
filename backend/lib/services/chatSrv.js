@@ -10,6 +10,7 @@ const { ChatLine, User, HelpRequest, Course, Project } = require('../models');
 const userSrv = require('../services/userSrv.js');
 const mailSrv = require('../services/mailSrv.js');
 const config = require('../config/config.js');
+const { logError } = require('../logger.js');
 
 /**
  * Returns a chat line with user, author, subject (help request) and project
@@ -138,7 +139,7 @@ const sendChatLineMail = (chatLine) => {
           userName,
           chatLine.project.projectname,
         )
-        .catch((err) => console.log('Error sending answer mail:', err));
+        .catch((err) => logError('Error sending the answer mail', err));
     } else if (isHelpRequest) {
       mailSrv
         .sendStudentRequestsHelpMail(
@@ -147,10 +148,10 @@ const sendChatLineMail = (chatLine) => {
           chatLine.subject.course ? chatLine.subject.course.coursename : false,
           JSON.parse(chatLine.message).cardReference,
         )
-        .catch((err) => console.log('Error sending help request mail:', err));
+        .catch((err) => logError('Error sending the help request mail', err));
     }
   } catch (err) {
-    console.log('Error preparing the chat line mail:', err);
+    logError('Error preparing the chat line mail', err);
   }
 };
 

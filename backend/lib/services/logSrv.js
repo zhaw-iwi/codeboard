@@ -6,6 +6,7 @@
 'use strict';
 
 const mongoose = require('mongoose');
+const { logError } = require('../logger.js');
 
 const Schema = mongoose.Schema;
 
@@ -74,7 +75,7 @@ const addActionLog = (req, startTime, data, error) => {
     description: (isFirstTime ? 'first time' : 'other') + error + fileCount,
   });
   log.save().catch((err) => {
-    console.log('Error in the log: ' + err);
+    logError('Error in the Mongo action log', err);
   });
 };
 
@@ -84,7 +85,7 @@ const addActionLog = (req, startTime, data, error) => {
  */
 const addPageLog = (event) => {
   new pageViewModel(event).save().catch((err) => {
-    console.log('Error in the log: ' + err);
+    logError('Error in the Mongo action log', err);
   });
 };
 

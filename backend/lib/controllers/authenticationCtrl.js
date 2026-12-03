@@ -10,11 +10,12 @@ const passport = require('passport');
 const logSrv = require('../services/logSrv.js');
 const userSrv = require('../services/userSrv.js');
 const ltiSrv = require('../services/ltiSrv.js');
+const { logRequestError } = require('../logger.js');
 
 const login = (req, res, next) => {
   passport.authenticate('local', (err, user) => {
     if (err) {
-      console.log(err);
+      logRequestError(req, err);
       return res.status(500).json({ message: 'Error while logging in.' });
     }
 
@@ -25,7 +26,7 @@ const login = (req, res, next) => {
 
     req.logIn(user, (err) => {
       if (err) {
-        console.log(err);
+        logRequestError(req, err);
         return res.status(500).json({ message: 'Error while logging in.' });
       }
       logSrv.addPageLog(logSrv.events.signinEvent(req, user.username));
@@ -38,7 +39,7 @@ const logout = (req, res) => {
   logSrv.addPageLog(logSrv.events.signoutEvent(req));
   req.logout((err) => {
     if (err) {
-      console.log(err);
+      logRequestError(req, err);
       return res.status(500).json({ message: 'Error while logging out.' });
     }
     res.status(200).json({ message: 'Successfully logged out.' });
@@ -63,7 +64,7 @@ const isAuthenticated = (req, res) => {
 const authenticateLtiUserElseNextRoute = (req, res, next) => {
   passport.authenticate('lti-strategy', (err, user) => {
     if (err) {
-      console.log(err);
+      logRequestError(req, err);
       return next('route');
     }
 
@@ -74,7 +75,7 @@ const authenticateLtiUserElseNextRoute = (req, res, next) => {
 
     req.logIn(user, (err) => {
       if (err) {
-        console.log(err);
+        logRequestError(req, err);
         return next('route');
       }
       logSrv.addPageLog(logSrv.events.LtiSigninEvent(req, user.username));
@@ -107,7 +108,7 @@ const updateLtiUserPassword = async (req, res, next) => {
     }
     next();
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while updating the LTI user.' });
   }
 };

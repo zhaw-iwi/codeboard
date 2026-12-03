@@ -77,9 +77,7 @@ const addAllTemplateProjects = async () => {
       await addTemplate(language, files);
     }
   } catch (err) {
-    console.log('dbTemplateProjects.js error. Please check validity of template projects.');
-    console.log(err);
-    throw err;
+    throw new Error('The template projects could not be added, check db_templates.', { cause: err });
   }
 };
 

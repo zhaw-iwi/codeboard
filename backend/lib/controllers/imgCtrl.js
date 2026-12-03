@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('../models');
 const config = require('../config/config.js');
+const { logRequestError } = require('../logger.js');
 
 const getUploadImages = async (req, res) => {
   try {
@@ -20,7 +21,7 @@ const getUploadImages = async (req, res) => {
     });
     res.status(200).json(usrImgs);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the images data.' });
   }
 };
@@ -40,7 +41,7 @@ const deleteImage = async (req, res) => {
 
     res.status(200).json({ message: 'Image successfully deleted.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while deleting the image.' });
   }
 };

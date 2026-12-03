@@ -10,6 +10,7 @@ const db = require('../models');
 const userSrv = require('../services/userSrv.js');
 const coboUtil = require('../util.js');
 const logSrv = require('../services/logSrv.js');
+const { logRequestError } = require('../logger.js');
 
 const profileFields = ['emailPublic', 'name', 'url', 'institution', 'location'];
 
@@ -19,7 +20,7 @@ const getUser = async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User does not exist.' });
     res.status(200).json(user);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the user.' });
   }
 };
@@ -50,7 +51,7 @@ const putUserSettings = async (req, res) => {
     logSrv.addPageLog(logSrv.events.updateUserProfileEvent(req));
     res.status(200).json({ message: 'User settings saved.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while updating the user settings.' });
   }
 };
@@ -81,7 +82,7 @@ const putPassword = async (req, res) => {
     await usr.save();
     res.status(200).json({ message: 'Password has been changed.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while changing the password.' });
   }
 };

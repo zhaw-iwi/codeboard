@@ -12,6 +12,7 @@ const projectSrv = require('../services/projectSrv.js');
 const aiSrv = require('../services/aiSrv.js');
 const chatSrv = require('../services/chatSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
+const { logRequestError } = require('../logger.js');
 
 const maxQuestionLength = 2000;
 const maxSelectionLength = 3000;
@@ -96,7 +97,7 @@ const getHelp = async (req, res) => {
 
     res.status(200).json({ lines: [questionLine, answerLine], remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'An error occurred while fetching the help using AI.' });
   }
 };
@@ -144,7 +145,7 @@ const getRelevantHint = async (req, res) => {
 
     res.status(200).json({ line, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'An error occurred while fetching the relevant hint using AI.' });
   }
 };
@@ -168,7 +169,7 @@ const getCompilerExplanation = async (req, res) => {
 
     res.status(200).json({ answer, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'An error occurred while explaining the compiler output using AI.' });
   }
 };
@@ -194,7 +195,7 @@ const getCodeExplanation = async (req, res) => {
 
     res.status(200).json({ answer, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'An error occurred while explaining the code using AI.' });
   }
 };
@@ -224,7 +225,7 @@ const getCodeReview = async (req, res) => {
 
     res.status(200).json({ line, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'An error occurred while reviewing the code using AI.' });
   }
 };
@@ -237,7 +238,7 @@ const getUsageStats = async (req, res) => {
     res.set('Content-Type', 'text/csv');
     res.status(200).send(csvStats);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'An error occurred while fetching the AI usage stats.' });
   }
 };
@@ -253,7 +254,7 @@ const getRemainingRequests = async (req, res) => {
     const limit = await aiSrv.getRemainingRequests(req.user.id);
     res.status(200).json(limit);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the remaining AI requests.' });
   }
 };

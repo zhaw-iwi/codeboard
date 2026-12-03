@@ -9,6 +9,7 @@ const projectSrv = require('./services/projectSrv.js');
 const courseSrv = require('./services/courseSrv.js');
 const ltiSrv = require('./services/ltiSrv.js');
 const logSrv = require('./services/logSrv.js');
+const { logRequestError } = require('./logger.js');
 
 const forbidden = { statusCode: 403, message: 'You are not allowed to access this resource.' };
 
@@ -42,7 +43,7 @@ const isValidProjectId = async (req, res, next) => {
   try {
     isValid = await projectSrv.isValidProjectId(req.params.projectId);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isValid) {
@@ -64,7 +65,7 @@ const isValidCourseId = async (req, res, next) => {
   try {
     course = await db.Course.findByPk(req.params.courseId);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (course !== null) next();
@@ -80,7 +81,7 @@ const isValidProjectIdComboImpl = async (req, res, next, model, idParam) => {
     const row = await model.findOne({ where: { id: req.params[idParam] } });
     isValidCombo = row !== null && String(row.projectId) === req.params.projectId;
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isValidCombo) next();
@@ -148,7 +149,7 @@ const isOwnerImpl = async (req, res, next, onFailUseNextRoute) => {
   try {
     isOwner = await projectSrv.isProjectOwner(req.params.projectId, req.user.username);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isOwner) next();
@@ -180,7 +181,7 @@ const isUserElseNextRoute = async (req, res, next) => {
   try {
     isUser = await projectSrv.isProjectUser(req.params.projectId, req.user.username);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isUser) next();
@@ -197,7 +198,7 @@ const isPublicProject = async (req, res, next) => {
   try {
     isPublic = await projectSrv.isPublicProject(req.params.projectId);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isPublic) next();
@@ -266,7 +267,7 @@ const isLtiUserElseNextRoute = async (req, res, next) => {
       }
     }
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isLtiUser) next();
@@ -285,7 +286,7 @@ const isLtiRequestAuthorized = async (req, res, next) => {
   try {
     isAuthorized = await ltiSrv.isRequestAuthorized(req);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.status(500).json({ statusCode: 500, message: 'Error while initializing an LTI session.' });
   }
   if (isAuthorized) {
@@ -310,7 +311,7 @@ const isReturningLtiUserElseNextRoute = async (req, res, next) => {
   try {
     user = await ltiSrv.getLtiUser(req.body.user_id);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (user) next();
@@ -326,7 +327,7 @@ const isLtiUserCreatableElseNextRoute = async (req, res, next) => {
   try {
     ltiUser = await ltiSrv.createLtiUser(req);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (ltiUser) next();
@@ -353,7 +354,7 @@ const isCourseOwner = async (req, res, next) => {
   try {
     isOwner = await courseSrv.isCourseOwner(req.params.courseId, req.user.username);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isOwner) next();
@@ -378,7 +379,7 @@ const isCourseOfProject = async (req, res, next) => {
   try {
     isValidCourse = await courseSrv.isCourseOfProject(getCourseId(req), req.params.projectId);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isValidCourse) next();
@@ -395,7 +396,7 @@ const isProjectInCourse = async (req, res, next) => {
   try {
     isInCourse = await courseSrv.isProjectInCourse(req.params.courseId, req.params.projectId);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     return res.sendStatus(500);
   }
   if (isInCourse) next();

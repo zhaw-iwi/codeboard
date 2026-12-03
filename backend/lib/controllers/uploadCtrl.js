@@ -12,6 +12,7 @@ const { pipeline } = require('stream/promises');
 const busboy = require('busboy');
 const db = require('../models');
 const config = require('../config/config.js');
+const { logRequestError } = require('../logger.js');
 
 const imageTypes = {
   '.png': 'image/png',
@@ -81,13 +82,13 @@ const uploadImages = (req, res) => {
       const imgResults = await Promise.all(filePromises);
       res.status(200).json({ imgResults });
     } catch (err) {
-      console.log(err);
+      logRequestError(req, err);
       res.status(500).json({ message: 'Error while uploading the image.' });
     }
   });
 
   bb.on('error', (err) => {
-    console.log(err);
+    logRequestError(req, err);
     if (!res.headersSent) res.status(400).json({ message: 'Invalid upload.' });
   });
 

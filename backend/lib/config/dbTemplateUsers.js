@@ -49,9 +49,7 @@ const addAllUsers = async () => {
     await addUserBot();
     await addUserAdmin();
   } catch (err) {
-    console.log('dbTemplateUsers.js error. Please check the default users.');
-    console.log(err);
-    throw err;
+    throw new Error('The default users could not be added.', { cause: err });
   }
 };
 

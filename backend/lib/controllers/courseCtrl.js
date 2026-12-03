@@ -12,6 +12,7 @@ const db = require('../models');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
 const courseSrv = require('../services/courseSrv.js');
+const { logRequestError } = require('../logger.js');
 
 /**
  * Returns an error message if the course name or context ID is invalid
@@ -44,7 +45,7 @@ const createCourseForUser = async (req, res) => {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ message: 'Context ID already in use.' });
     }
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while creating the course.' });
   }
 };
@@ -63,7 +64,7 @@ const getUserCourses = async (req, res) => {
     });
     res.status(200).json(usr);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the courses.' });
   }
 };
@@ -91,7 +92,7 @@ const getCourseProjects = async (req, res) => {
 
     res.status(200).json(courseProjects);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the projects of the course.' });
   }
 };
@@ -127,7 +128,7 @@ const getCourseHelpRequests = async (req, res) => {
     );
     res.status(200).json(data);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching help request data.' });
   }
 };
@@ -147,7 +148,7 @@ const getCourseProjectHelpRequests = async (req, res) => {
     const data = await helpRequestSrv.getAllHelpRequestsForCourseProject(courseId, projectId, userId);
     res.status(200).json(data);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching help request data.' });
   }
 };
@@ -167,7 +168,7 @@ const getCourseSubmissions = async (req, res) => {
     const data = await submissionSrv.getAllSubmissionsForCourse(courseId, userId);
     res.status(200).json(data);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching submission data.' });
   }
 };
@@ -187,7 +188,7 @@ const getCourseProjectSubmissions = async (req, res) => {
     const data = await submissionSrv.getAllSubmissionsForCourseProject(courseId, projectId, userId);
     res.status(200).json(data);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching submission data.' });
   }
 };
@@ -210,7 +211,7 @@ const getCourseUserProjects = async (req, res) => {
     });
     res.status(200).json(result);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the user projects of the course.' });
   }
 };
@@ -235,7 +236,7 @@ const getCourseProjectUserProjects = async (req, res) => {
     });
     res.status(200).json(result);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while fetching the user projects of the project.' });
   }
 };
@@ -256,7 +257,7 @@ const getCourseSettings = async (req, res) => {
     });
     res.status(200).json(course);
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the course settings.' });
   }
 };
@@ -290,7 +291,7 @@ const putCourseSettings = async (req, res) => {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ message: 'Context ID already in use.' });
     }
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while updating the course settings.' });
   }
 };
@@ -306,7 +307,7 @@ const deleteCourse = async (req, res) => {
     await course.destroy();
     res.status(200).json({ message: 'Course successfully deleted.' });
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while deleting the course.' });
   }
 };

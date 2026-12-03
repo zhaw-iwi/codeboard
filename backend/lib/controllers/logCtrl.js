@@ -7,6 +7,7 @@
  */
 
 const logSrv = require('../services/logSrv.js');
+const { logRequestError } = require('../logger.js');
 
 const hasValidDates = ({ startDateLogs, endDateLogs }) =>
   !Number.isNaN(Date.parse(startDateLogs)) && !Number.isNaN(Date.parse(endDateLogs));
@@ -22,7 +23,7 @@ const statsHandler = (show) => async (req, res) => {
   try {
     res.status(200).json(await show(req.params.projectId, startDateLogs, endDateLogs));
   } catch (err) {
-    console.log(err);
+    logRequestError(req, err);
     res.status(500).json({ message: 'Error while loading the statistics.' });
   }
 };
