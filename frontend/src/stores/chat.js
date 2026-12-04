@@ -54,7 +54,7 @@ export const useChatStore = defineStore('chat', () => {
     await ide.saveChanges();
     try {
       const { data } = await api.post(`/projects/${ide.project.id}/ai/${tool}`, {
-        courseId: ide.course?.id ?? null,
+        ...ide.requestContext(),
         ...body,
       });
       if (current !== session) return null;
@@ -69,7 +69,7 @@ export const useChatStore = defineStore('chat', () => {
   // The server sends the next tip as a chat line from Roby
   const requestHint = async () => {
     const current = session;
-    const { data } = await api.post(`/projects/${ide.project.id}/hints`, { courseId: ide.course?.id ?? null });
+    const { data } = await api.post(`/projects/${ide.project.id}/hints`, ide.requestContext());
     if (current === session) lines.value.push(parseLine(data));
   };
 

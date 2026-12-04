@@ -78,7 +78,8 @@ const save = async () => {
     });
 
     const removed = requested.filter((id) => !result.projectIds.includes(id));
-    if (removed.length) trigger('warning', `Changes saved. Unknown project IDs removed: ${removed.join(', ')}`);
+    const hasRemoved = removed.length > 0;
+    if (hasRemoved) trigger('warning', `Changes saved. Removed unknown or foreign projects: ${removed.join(', ')}`);
     else trigger('success', 'Changes saved');
 
     await loadSettings();
@@ -155,7 +156,7 @@ watch(() => route.params.courseId, loadSettings, { immediate: true });
             :return-object="false"
             :delimiters="[',', '|', ' ']"
             label="Projects"
-            hint="Pick your projects or type a project ID and press Enter."
+            hint="Pick your projects or type the ID of one of them and press Enter."
             persistent-hint
             multiple
             chips

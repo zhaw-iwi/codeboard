@@ -27,25 +27,30 @@ const backFallback = computed(() => {
   return { name: courseId ? 'UserCourses' : 'UserProjects', params: { username } };
 });
 
-const headers = computed(() => [
-  { title: 'User', key: 'user.username' },
-  { title: 'Last updated', key: 'updatedAt' },
-  ...(route.params.projectId ? [] : [{ title: 'Project', key: 'project.projectname' }]),
-  ...(type.value === 'helprequests'
-    ? [
-        { title: 'Status', key: 'status' },
-        { title: 'Best submission', key: 'bestSubmission', sortable: false },
-      ]
-    : []),
-  ...(type.value === 'submissions'
-    ? [
-        { title: 'Result', key: 'testResult', align: 'end' },
-        { title: 'Tests passed', key: 'numTestsPassed', align: 'end' },
-        { title: 'Tests failed', key: 'numTestsFailed', align: 'end' },
-      ]
-    : []),
-  { title: '', key: 'actions', sortable: false, align: 'end' },
-]);
+const headers = computed(() => {
+  const list = [
+    { title: 'User', key: 'user.username' },
+    { title: 'Last updated', key: 'updatedAt' },
+  ];
+  // Versions of all projects of a course
+  const hasManyProjects = !route.params.projectId;
+  if (hasManyProjects) list.push({ title: 'Project', key: 'project.projectname' });
+  if (type.value === 'helprequests') {
+    list.push(
+      { title: 'Status', key: 'status' },
+      { title: 'Best submission', key: 'bestSubmission', sortable: false },
+    );
+  }
+  if (type.value === 'submissions') {
+    list.push(
+      { title: 'Result', key: 'testResult', align: 'end' },
+      { title: 'Tests passed', key: 'numTestsPassed', align: 'end' },
+      { title: 'Tests failed', key: 'numTestsFailed', align: 'end' },
+    );
+  }
+  list.push({ title: '', key: 'actions', sortable: false, align: 'end' });
+  return list;
+});
 
 const formatDateTime = (date) => new Date(date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 const orDash = (value) => (value === -1 || value == null ? '-' : value);

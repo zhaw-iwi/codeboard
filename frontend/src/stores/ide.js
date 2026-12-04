@@ -92,8 +92,9 @@ export const useIdeStore = defineStore('ide', () => {
     if (project.value?.userRole !== 'user') return false;
 
     const courseOption = course.value?.courseOptions?.find((option) => option.option === 'userDisabledActions');
-    const disabled = [...(courseOption?.value.split('|') ?? []), ...(config.value.userDisabledActions ?? [])];
-    return disabled.includes(action) && !(config.value.userEnabledActions ?? []).includes(action);
+    const disabled = [...(courseOption?.value?.split('|') ?? []), ...[].concat(config.value.userDisabledActions ?? [])];
+    const isEnabled = [].concat(config.value.userEnabledActions ?? []).includes(action);
+    return disabled.includes(action) && !isEnabled;
   };
 
   const reset = () => {
@@ -238,13 +239,22 @@ export const useIdeStore = defineStore('ide', () => {
   // All files with their saved fields, e.g. stored with a submission
   const fileNodes = () => files.value.map(pickFile);
 
+  // Course and LTI session of a POST or PUT; the server's LTI route only matches with them
+  const requestContext = () => {
+    const ctx = { courseId: course.value?.id ?? null };
+    if (hasLtiData.value) {
+      ctx.hasLtiData = true;
+      ctx.ltiData = ltiParams();
+    }
+    return ctx;
+  };
+
   const save = async () => {
     const fileSet = fileNodes();
     await api.put(`/projects/${project.value.id}`, {
       project: { lastUId: project.value.lastUId },
       files: fileSet,
-      courseId: course.value?.id ?? null,
-      ...(hasLtiData.value && { hasLtiData: true, ltiData: ltiParams() }),
+      ...requestContext(),
     });
     savedState.value = serialize(fileSet);
   };
@@ -266,11 +276,10 @@ export const useIdeStore = defineStore('ide', () => {
   // Files and context of a Mantra action (compile, run, test) or a submission
   const actionPayload = () => ({
     language: project.value.language,
-    courseId: course.value?.id ?? null,
     files: files.value
       .filter((file) => !file.isFolder)
       .map((file) => ({ filename: `${file.path}/${file.filename}`, content: file.content })),
-    ...(hasLtiData.value && { hasLtiData: true, ltiData: ltiParams() }),
+    ...requestContext(),
   });
 
   const openFile = (uniqueId) => {
@@ -357,6 +366,7 @@ export const useIdeStore = defineStore('ide', () => {
     isModified,
     rootFile,
     activeFile,
+    requestContext,
     getFile,
     getChildren,
     getFolder,
