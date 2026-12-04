@@ -14,7 +14,6 @@ const ltiSrv = require('../services/ltiSrv.js');
 const chatSrv = require('../services/chatSrv.js');
 const config = require('../config/config.js');
 const templateSrv = require('../services/templateSrv.js');
-const compilationSrv = require('../services/compilationSrv.js');
 const mantraSrv = require('../services/mantraSrv.js');
 const testingSrv = require('../services/testingSrv.js');
 const logSrv = require('../services/logSrv.js');
@@ -517,20 +516,16 @@ const runAction = async (req, res) => {
   data.projectId = req.params.projectId;
   data.userId = req.user.id;
 
-  const isCompilation = data.action === 'compile' || data.action === 'compileandrun';
   const isTest = data.action === 'test';
-  const isIoTest = data.testData?.method === 'ioTest';
-  if (isTest && !isIoTest) return res.status(400).json({ message: 'Keine Testdaten vorhanden.' });
+  const hasTestData = Boolean(data.testData);
+  if (isTest && !hasTestData) return res.status(400).json({ message: 'Keine Testdaten vorhanden.' });
 
   // Duration of the action for the log; tests change data.action for Mantra, the log keeps the requested one
   const start = logSrv.startTimer();
   const requestedAction = data.action;
 
   try {
-    let result;
-    if (isCompilation) result = await compilationSrv.compile(data);
-    else if (isTest) result = await testingSrv.ioTestSingle(data);
-    else result = await mantraSrv.executeCommand(data);
+    const result = isTest ? await testingSrv.ioTestSingle(data) : await mantraSrv.executeCommand(data);
 
     logSrv.addActionLog(req, start, { ...data, action: requestedAction }, '');
     rememberContainer(req, result);
@@ -571,7 +566,7 @@ const runLimitedActionOnProject = async (req, res) => {
       const testIndex = req.body.testData?.index;
       const projectTest = Number.isInteger(testIndex) ? ioTests[testIndex] : undefined;
       if (!projectTest) return res.status(400).json({ message: 'The test does not exist.' });
-      req.body.testData = { ...projectTest, method: 'ioTest', id: req.body.testData.id };
+      req.body.testData = { ...projectTest, id: req.body.testData.id };
     } catch (err) {
       logRequestError(req, err);
       return res.status(500).json({ message: 'Error while loading the tests.' });

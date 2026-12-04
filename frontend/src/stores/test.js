@@ -70,7 +70,6 @@ export const useTestStore = defineStore('test', () => {
           action: 'test',
           id,
           testData: {
-            method: 'ioTest',
             index,
             name: test.name,
             input: test.input,

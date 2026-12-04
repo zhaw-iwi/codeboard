@@ -3,7 +3,6 @@
  * @author Janick Michot
  */
 const mantraSrv = require('./mantraSrv.js');
-const compilationSrv = require('./compilationSrv.js');
 const languageSrv = require('./languageSrv.js');
 
 // regex matching of longer outputs can exceed the call stack
@@ -108,21 +107,17 @@ const getTests = (data) => {
   if (!testing) throw new Error('Error reading the tests!');
 
   // same normalization as the single test runs in projectCtrl
-  return []
-    .concat(testing.ioTests ?? [])
-    .map((ioTest) => ({
-      name: '',
-      method: 'ioTest',
-      status: 'pending',
-      input: '\n',
-      tests: [],
-      result: {},
-      output: '',
-      stopOnFailure: false,
-      id: '',
-      ...ioTest,
-    }))
-    .filter((test) => test.method === 'ioTest');
+  return [].concat(testing.ioTests ?? []).map((ioTest) => ({
+    name: '',
+    status: 'pending',
+    input: '\n',
+    tests: [],
+    result: {},
+    output: '',
+    stopOnFailure: false,
+    id: '',
+    ...ioTest,
+  }));
 };
 
 /**
@@ -166,10 +161,9 @@ const testProjectForSubmission = async (data) => {
     return { ioTests: await runTests(data, tests) };
   }
 
-  data.useCompErrorHelp = true;
   data.stream = false;
   data.action = 'compile';
-  const compilation = await compilationSrv.compile(data);
+  const compilation = await mantraSrv.executeCommand(data);
   if (compilation.compilationError) {
     return { compilation, ioTests: tests };
   }
