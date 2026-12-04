@@ -263,7 +263,7 @@ const getCourseSettings = async (req, res) => {
 };
 
 /**
- * Updates the settings of a course.
+ * Updates the settings of a course; adds only projects the user owns.
  * Requires: user is authenticated, user is course owner.
  */
 const putCourseSettings = async (req, res) => {
@@ -275,7 +275,9 @@ const putCourseSettings = async (req, res) => {
     .filter((id) => Number.isInteger(id) && id > 0);
 
   try {
-    const course = await db.Course.findByPk(req.params.courseId);
+    const course = await db.Course.findByPk(req.params.courseId, {
+      include: [{ model: db.Project, as: 'projectSet', attributes: ['id'], through: { attributes: [] } }],
+    });
     await course.update({
       coursename: req.body.coursename.trim(),
       description: req.body.description || '',
@@ -283,10 +285,22 @@ const putCourseSettings = async (req, res) => {
     });
     await courseSrv.saveDisabledActions(course.id, req.body.courseOptions?.userDisabledActions);
 
-    const projects = await db.Project.findAll({ where: { id: { [Op.in]: projectIds } }, attributes: ['id'] });
-    await course.setProjectSet(projects);
+    // Only own projects can be added (the course opens them to its LTI students); linked ones may stay
+    const linkedIds = course.projectSet.map((project) => project.id);
+    const projects = await db.Project.findAll({
+      where: { id: { [Op.in]: projectIds } },
+      attributes: ['id'],
+      include: [{ model: db.User, as: 'ownerSet', attributes: ['id'], through: { attributes: [] } }],
+    });
+    const allowedProjects = projects.filter(
+      (project) => linkedIds.includes(project.id) || project.ownerSet.some((owner) => owner.id === req.user.id),
+    );
+    await course.setProjectSet(allowedProjects);
 
-    res.status(200).json({ message: 'Course settings updated.', projectIds: projects.map((project) => project.id) });
+    res.status(200).json({
+      message: 'Course settings updated.',
+      projectIds: allowedProjects.map((project) => project.id),
+    });
   } catch (err) {
     if (err.name === 'SequelizeUniqueConstraintError') {
       return res.status(409).json({ message: 'Context ID already in use.' });
