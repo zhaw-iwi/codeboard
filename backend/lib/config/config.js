@@ -92,8 +92,6 @@ module.exports = {
     password: process.env.ADMIN_PASSWORD,
   },
 
-  storeCompilationErrors: false,
-
   // Azure OpenAI deployment
   gpt: {
     openaiAPIKey: process.env.OPENAI_API_KEY,

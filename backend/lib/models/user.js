@@ -57,7 +57,6 @@ module.exports = (sequelize, DataTypes) => {
     User.belongsToMany(models.Project, { as: 'ownerSet', through: 'ProjectsOwners' });
     User.belongsToMany(models.Project, { as: 'userSet', through: 'ProjectsUsers' });
     User.belongsToMany(models.Course, { as: 'courseOwnerSet', through: 'CourseOwners' });
-    User.belongsToMany(models.Course, { as: 'courseUserSet', through: 'CourseUsers' });
     User.hasMany(models.Image, { as: 'imgSet' });
     User.hasMany(models.AIUsage, { as: 'AIUsageSet', foreignKey: 'userId' });
     User.hasOne(models.APIRequestLimit, { foreignKey: 'userId' });

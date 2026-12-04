@@ -35,7 +35,6 @@ module.exports = (sequelize, DataTypes) => {
 
   Course.associate = (models) => {
     Course.belongsToMany(models.User, { as: 'courseOwnerSet', through: 'CourseOwners' });
-    Course.belongsToMany(models.User, { as: 'courseUserSet', through: 'CourseUsers' });
     Course.belongsToMany(models.Project, { as: 'projectSet', through: 'CourseProjects' });
 
     Course.hasMany(models.HelpRequest, { as: 'helpRequestSet', foreignKey: 'courseId' });
