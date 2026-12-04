@@ -26,7 +26,7 @@ module.exports = (sequelize, DataTypes) => {
   );
 
   HelpRequest.associate = (models) => {
-    HelpRequest.hasMany(models.ChatLine, { as: 'subject', foreignKey: 'subjectId', onDelete: 'CASCADE' });
+    HelpRequest.belongsTo(models.ChatLine, { as: 'chatLine', foreignKey: 'chatLineId', onDelete: 'SET NULL' });
     HelpRequest.belongsTo(models.Project, { as: 'project', onDelete: 'CASCADE' });
     // no constraints: the user might be anonymous, the LTI session and the course might not exist
     HelpRequest.belongsTo(models.User, { as: 'user', constraints: false });

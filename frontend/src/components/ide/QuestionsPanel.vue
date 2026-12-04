@@ -24,11 +24,11 @@ const canAskAi = computed(() => !ide.isActionHidden('ai-qa'));
 const isLimitShown = computed(() => isUser.value && canAskAi.value && chat.limitReached);
 const hasText = computed(() => text.value.trim() !== '');
 
-// A question with its answers: by help request or by the reference of a chatbot question
+// A question with its answers
 const conversations = computed(() => {
   const groups = new Map();
   for (const line of chat.questions) {
-    const key = line.subjectId > 0 ? `request-${line.subjectId}` : (line.card?.cardReference ?? `line-${line.id}`);
+    const key = line.questionId ?? line.id;
     groups.set(key, [...(groups.get(key) ?? []), line]);
   }
   return [...groups.values()].sort((a, b) => b.at(-1).id - a.at(-1).id);

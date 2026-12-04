@@ -24,7 +24,7 @@ const createProjectFromTemplate = async (language) => {
     throw new Error('No template for the language ' + language);
   }
 
-  return db.sequelize.transaction(async (transaction) => {
+  return db.sequelize.transaction(async (t) => {
     const files = [];
     // one after another in the transaction
     for (const file of templatePrj.fileSet) {
@@ -39,7 +39,7 @@ const createProjectFromTemplate = async (language) => {
           isHidden: file.isHidden,
           isStatic: file.isStatic,
         },
-        { transaction },
+        { transaction: t },
       );
       files.push(newFile);
     }

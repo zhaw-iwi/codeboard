@@ -59,8 +59,12 @@ const userCode = (ctx) => projectSrv.getAllChangeableUserFiles(ctx.userId, ctx.c
 
 const projectOf = (ctx) => projectSrv.getProjectFiles(ctx.projectId);
 
-const addRobyLine = (ctx, messageType, message) =>
-  chatSrv.addChatLine(ctx.username, ctx.projectId, { author: config.avatarSettings.name, messageType, message });
+const addRobyLine = (ctx, line) =>
+  chatSrv.addChatLine(ctx.username, ctx.projectId, {
+    author: config.avatarSettings.name,
+    courseId: ctx.courseId,
+    ...line,
+  });
 
 // Question of the student to the AI; the question and the answer are stored as chat lines
 const getHelp = async (req, res) => {
@@ -77,23 +81,18 @@ const getHelp = async (req, res) => {
 
     const answer = await aiSrv.ask('help', { question, code: await userCode(ctx), project: await projectOf(ctx) }, ctx);
 
-    // The reference links the answer to its question
-    const reference = `chatbot-${Date.now()}`;
     const questionLine = await chatSrv.addChatLine(ctx.username, ctx.projectId, {
       author: ctx.username,
-      messageType: 'helpChatbot',
-      message: JSON.stringify({
-        cardHeader: 'Hilfe angefragt (chatbot)',
-        cardBody: question,
-        cardType: 'helpChatbot',
-        cardReference: reference,
-      }),
+      type: 'helpChatbot',
+      title: 'Frage an den AI-Assistenten',
+      message: question,
+      courseId: ctx.courseId,
     });
-    const answerLine = await addRobyLine(
-      ctx,
-      'helpChatbotAnswer',
-      JSON.stringify({ cardHeader: null, cardBody: answer, cardType: 'helpChatbotAnswer', cardReference: reference }),
-    );
+    const answerLine = await addRobyLine(ctx, {
+      type: 'helpChatbotAnswer',
+      message: answer,
+      questionId: questionLine.id,
+    });
 
     res.status(200).json({ lines: [questionLine, answerLine], remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
@@ -109,7 +108,7 @@ const getRelevantHint = async (req, res) => {
     if (!ctx) return;
 
     const tipLimit = ctx.projectConfig.Help?.tipLimit || 5;
-    const sentTips = await chatSrv.countHintChatLines(ctx.userId, ctx.projectId);
+    const sentTips = await chatSrv.countHintChatLines(ctx.userId, ctx.projectId, ctx.courseId);
     if (sentTips >= tipLimit) {
       return res.status(409).json({ message: 'All tips have been sent.' });
     }
@@ -121,27 +120,14 @@ const getRelevantHint = async (req, res) => {
       {
         code: await userCode(ctx),
         project: await projectOf(ctx),
-        hintHistory: await chatSrv.getHintChatLinesForProject(ctx.userId, ctx.projectId),
+        hintHistory: await chatSrv.getHintChatLinesForProject(ctx.userId, ctx.projectId, ctx.courseId),
       },
       ctx,
     );
 
     // null: no relevant tip for the current code
     const hasHint = trimmed(hint) !== '';
-    const line = hasHint
-      ? await addRobyLine(
-          ctx,
-          'hintChatbot',
-          JSON.stringify({
-            cardHeader: 'AI-Tipp',
-            cardBody: hint,
-            cardType: 'tip',
-            cardReference: null,
-            tipSent: null,
-            tipIndex: null,
-          }),
-        )
-      : null;
+    const line = hasHint ? await addRobyLine(ctx, { type: 'hintChatbot', title: 'AI-Tipp', message: hint }) : null;
 
     res.status(200).json({ line, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {
@@ -221,7 +207,7 @@ const getCodeReview = async (req, res) => {
 
     // Marked only after a review, a failed AI call can be repeated
     await submission.update({ hasCodeReview: true });
-    const line = await addRobyLine(ctx, 'codeReview', review);
+    const line = await addRobyLine(ctx, { type: 'codeReview', title: 'Code-Review', message: review });
 
     res.status(200).json({ line, remainingRequests: await remainingRequests(ctx.userId) });
   } catch (err) {

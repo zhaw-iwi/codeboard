@@ -18,16 +18,7 @@ const notice = ref('');
 const tips = computed(() => [].concat(ide.config.Help?.tips ?? []));
 
 const sentIndexes = computed(
-  () =>
-    new Set(
-      chat.hints
-        .filter((line) => line.type === 'hint')
-        .map(({ card }) =>
-          Number.isInteger(card?.tipIndex)
-            ? card.tipIndex
-            : tips.value.findIndex((tip) => tip.name === card?.cardHeader),
-        ),
-    ),
+  () => new Set(chat.hints.filter((line) => line.type === 'hint').map((line) => line.tipIndex)),
 );
 const defaultLeft = computed(() => tips.value.filter((tip, index) => !sentIndexes.value.has(index)).length);
 const isAiEnabled = computed(() => !ide.isActionHidden('ai-hints'));

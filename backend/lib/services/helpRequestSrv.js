@@ -8,6 +8,8 @@
 'use strict';
 
 const db = require('../models');
+const mailSrv = require('./mailSrv.js');
+const { logError } = require('../logger.js');
 
 /**
  * An id (e.g. the ?userId of a request) as a number, null if it isn't one
@@ -131,7 +133,52 @@ const getHelpRequestById = async (helpRequestId) => {
   return result;
 };
 
+// Help request with what its mails need
+const getForMail = (helpRequestId) =>
+  db.HelpRequest.findByPk(helpRequestId, {
+    attributes: ['id', 'projectId'],
+    include: [
+      { model: db.User, as: 'user', attributes: ['username', 'name', 'email', 'emailPublic'] },
+      { model: db.Project, as: 'project', attributes: ['projectname'] },
+      { model: db.Course, as: 'course', attributes: ['coursename'] },
+    ],
+  });
+
+/**
+ * Mail to the teachers about a new help request, fire-and-forget: errors are logged
+ * @param helpRequestId
+ */
+const sendHelpRequestMail = async (helpRequestId) => {
+  try {
+    const { id, projectId, user, project, course } = await getForMail(helpRequestId);
+    await mailSrv.sendStudentRequestsHelpMail(
+      user.name || user.username,
+      project.projectname,
+      course?.coursename ?? false,
+      `/projects/${projectId}/helprequests/${id}`,
+    );
+  } catch (err) {
+    logError('Error sending the help request mail', err);
+  }
+};
+
+/**
+ * Mail to the student about the answer of a teacher, fire-and-forget: errors are logged
+ * @param helpRequestId
+ */
+const sendAnswerMail = async (helpRequestId) => {
+  try {
+    const { user, project } = await getForMail(helpRequestId);
+    const email = user.emailPublic || user.email;
+    await mailSrv.sendTeacherAddedAnswerMail(email, user.name || user.username, project.projectname);
+  } catch (err) {
+    logError('Error sending the answer mail', err);
+  }
+};
+
 module.exports = {
+  sendHelpRequestMail,
+  sendAnswerMail,
   getAllHelpRequestsForProject,
   getHelpRequestById,
   getAllHelpRequestsForCourse,

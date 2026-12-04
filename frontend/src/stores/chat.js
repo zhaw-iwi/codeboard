@@ -4,16 +4,6 @@ import api from '@/config/axios';
 import { useIdeStore } from '@/stores/ide';
 import { useAuthStore } from '@/stores/auth';
 
-// Cards (tips, help requests) are stored as JSON, answers as plain text
-const parseLine = (line) => {
-  try {
-    const card = JSON.parse(line.message);
-    return { ...line, card: card && typeof card === 'object' ? card : null };
-  } catch {
-    return { ...line, card: null };
-  }
-};
-
 const questionTypes = ['helpRequest', 'helpRequestAnswer', 'helpChatbot', 'helpChatbotAnswer'];
 
 export const useChatStore = defineStore('chat', () => {
@@ -32,12 +22,12 @@ export const useChatStore = defineStore('chat', () => {
   const questions = computed(() => lines.value.filter((line) => questionTypes.includes(line.type)));
   const reviews = computed(() => lines.value.filter((line) => line.type === 'codeReview'));
 
-  // The inspected user's chat, otherwise the own one
+  // The inspected user's chat (all courses), otherwise the own one of the course
   const load = async () => {
     const current = session;
     const username = ide.project.username ?? authStore.user.username;
-    const { data } = await api.get(`/chat/${username}/${ide.project.id}`);
-    if (current === session) lines.value = data.data.map(parseLine).sort((a, b) => a.id - b.id);
+    const { data } = await api.get(`/chat/${username}/${ide.project.id}`, { params: { courseId: ide.course?.id } });
+    if (current === session) lines.value = data.data;
   };
 
   // Weekly limit of AI requests, only users have one
@@ -70,12 +60,12 @@ export const useChatStore = defineStore('chat', () => {
   const requestHint = async () => {
     const current = session;
     const { data } = await api.post(`/projects/${ide.project.id}/hints`, ide.requestContext());
-    if (current === session) lines.value.push(parseLine(data));
+    if (current === session) lines.value.push(data);
   };
 
   const requestAiHint = async () => {
     const data = await postAi('hints');
-    if (data?.line) lines.value.push(parseLine(data.line));
+    if (data?.line) lines.value.push(data.line);
     return data;
   };
 
@@ -85,7 +75,7 @@ export const useChatStore = defineStore('chat', () => {
     try {
       const data = await postAi('codeReview');
       if (!data) return null;
-      lines.value.push(parseLine(data.line));
+      lines.value.push(data.line);
       ide.project.lastSubmissionHasReview = true;
       return data.line;
     } finally {
@@ -101,7 +91,7 @@ export const useChatStore = defineStore('chat', () => {
   // The server stores the question and Roby's answer
   const askAi = async (question) => {
     const data = await postAi('help', { question });
-    if (data) lines.value.push(...data.lines.map(parseLine));
+    if (data) lines.value.push(...data.lines);
   };
 
   // A help request with the current files; the lecturers get a mail
@@ -113,14 +103,14 @@ export const useChatStore = defineStore('chat', () => {
       filesInDefaultFormat: ide.fileNodes(),
       question,
     });
-    if (current === session) lines.value.push(parseLine(data));
+    if (current === session) lines.value.push(data);
   };
 
   // Answer of a lecturer to the inspected help request
   const answer = async (message) => {
     const current = session;
     const { data } = await api.post(`/chat/${ide.project.username}/${ide.project.id}`, { message });
-    if (current === session) lines.value.push(parseLine(data));
+    if (current === session) lines.value.push(data);
   };
 
   const reset = () => {

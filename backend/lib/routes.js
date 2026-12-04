@@ -418,9 +418,9 @@ module.exports = (app) => {
     mw.isOwnerElseNextRoute,
     chatCtrl.getChatHistory,
   );
-  app.get('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.getChatHistory);
+  app.get('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.getOwnChatHistory);
   // answers of the project owners; the server writes all other chat lines
-  app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwner, chatCtrl.addChatLine);
+  app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwner, chatCtrl.addHelpRequestAnswer);
 
   /** Containers */
 

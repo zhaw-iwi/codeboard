@@ -315,12 +315,12 @@ const putProjectSettings = async (req, res) => {
 const deleteProject = async (req, res) => {
   try {
     // the links are removed explicitly, older databases may lack ON DELETE CASCADE
-    await db.sequelize.transaction(async (transaction) => {
-      const prj = await db.Project.findByPk(req.params.projectId, { transaction });
-      await prj.setOwnerSet([], { transaction });
-      await prj.setUserSet([], { transaction });
-      await prj.setCourseSet([], { transaction });
-      await prj.destroy({ transaction });
+    await db.sequelize.transaction(async (t) => {
+      const prj = await db.Project.findByPk(req.params.projectId, { transaction: t });
+      await prj.setOwnerSet([], { transaction: t });
+      await prj.setUserSet([], { transaction: t });
+      await prj.setCourseSet([], { transaction: t });
+      await prj.destroy({ transaction: t });
     });
 
     res.status(200).json({ message: 'Project successfully deleted.' });
@@ -390,11 +390,11 @@ const putProject = async (req, res) => {
 
   try {
     // All or nothing, a failed query must not leave a half saved project
-    await db.sequelize.transaction(async (transaction) => {
+    await db.sequelize.transaction(async (t) => {
       const project = await db.Project.findOne({
         where: { id: projectId },
         include: [{ model: db.File, as: 'fileSet', attributes: ['id'] }],
-        transaction,
+        transaction: t,
       });
 
       // Files with 'id > 0' are stored in the db, files with 'id < 0' are new
@@ -404,13 +404,13 @@ const putProject = async (req, res) => {
       // Files missing in the request are deleted
       const keptIds = new Set(filesToUpdate.map((file) => file.id));
       const fileIdsToDelete = project.fileSet.map((file) => file.id).filter((id) => !keptIds.has(id));
-      await projectSrv.removeFilesFromProject(fileIdsToDelete, project, transaction);
+      await projectSrv.removeFilesFromProject(fileIdsToDelete, project, t);
 
-      await projectSrv.updateExistingFiles(filesToUpdate, project, transaction);
-      await projectSrv.addNewFiles(newFiles, project, transaction);
+      await projectSrv.updateExistingFiles(filesToUpdate, project, t);
+      await projectSrv.addNewFiles(newFiles, project, t);
 
       project.lastUId = req.body.project.lastUId;
-      await project.save({ transaction });
+      await project.save({ transaction: t });
     });
 
     res.status(200).json({ message: 'Project successfully updated.' });
@@ -806,28 +806,36 @@ const addHelpRequest = async (req, res, isOwner) => {
     // Hidden files of the project at the time of the request
     const hiddenFileSet = isOwner ? [] : await projectSrv.getAllHiddenFilesOfProject(projectId, false);
 
-    const helpRequest = await db.HelpRequest.create({
-      status: 'unanswered',
-      userFilesDump: JSON.stringify(data.filesInDefaultFormat),
-      hiddenFilesDump: JSON.stringify(hiddenFileSet),
-      projectId,
-      userId: req.user.id,
-      ltiSessionId: data.hasLtiData ? data.ltiData.ltiSessionId : -1,
-      courseId,
+    // The question in the chat, then the help request pointing to it: both or neither
+    const { chatLine, helpRequest } = await db.sequelize.transaction(async (t) => {
+      const line = await chatSrv.addChatLine(
+        req.user.username,
+        projectId,
+        {
+          author: req.user.username,
+          type: 'helpRequest',
+          title: 'Frage an die Dozierenden',
+          message: question,
+          courseId,
+        },
+        { transaction: t },
+      );
+      const request = await db.HelpRequest.create(
+        {
+          status: 'unanswered',
+          userFilesDump: JSON.stringify(data.filesInDefaultFormat),
+          hiddenFilesDump: JSON.stringify(hiddenFileSet),
+          projectId,
+          userId: req.user.id,
+          ltiSessionId: data.hasLtiData ? data.ltiData.ltiSessionId : -1,
+          courseId,
+          chatLineId: line.id,
+        },
+        { transaction: t },
+      );
+      return { chatLine: line, helpRequest: request };
     });
-
-    // The question in the chat, the owners get a mail
-    const chatLine = await chatSrv.addChatLine(req.user.username, projectId, {
-      author: req.user.username,
-      messageType: 'helpRequest',
-      helpRequestId: helpRequest.id,
-      message: JSON.stringify({
-        cardHeader: 'Hilfe angefragt',
-        cardBody: question,
-        cardType: 'help',
-        cardReference: `/projects/${projectId}/helprequests/${helpRequest.id}`,
-      }),
-    });
+    helpRequestSrv.sendHelpRequestMail(helpRequest.id);
 
     res.status(200).json(chatLine);
   } catch (err) {
@@ -857,28 +865,24 @@ const requestHint = async (req, res) => {
     const areAiHintsHidden = await projectSrv.isActionHidden(projectId, courseId, 'ai-hints');
     const hasTipLimit = !areAiHintsHidden;
     if (hasTipLimit) {
-      const sentTips = await chatSrv.countHintChatLines(req.user.id, projectId);
+      const sentTips = await chatSrv.countHintChatLines(req.user.id, projectId, courseId);
       const tipLimit = projectConfig.Help?.tipLimit || 5;
       if (sentTips >= tipLimit) return res.status(409).json({ message: 'All tips have been sent.' });
     }
 
     const tips = [].concat(projectConfig.Help?.tips ?? []);
-    const sent = await chatSrv.getSentTipIndexes(req.user.id, projectId, tips);
+    const sent = await chatSrv.getSentTipIndexes(req.user.id, projectId, courseId);
     const tipIndex = tips.findIndex((tip, index) => !sent.includes(index));
     if (tipIndex === -1) return res.status(409).json({ message: 'All tips have been sent.' });
 
     const tip = tips[tipIndex];
     const chatLine = await chatSrv.addChatLine(req.user.username, projectId, {
       author: config.avatarSettings.name,
-      messageType: 'hint',
-      message: JSON.stringify({
-        cardHeader: tip.name,
-        cardBody: tip.note,
-        cardType: 'tip',
-        cardReference: null,
-        tipSent: true,
-        tipIndex,
-      }),
+      type: 'hint',
+      title: tip.name || 'Tipp',
+      message: tip.note,
+      tipIndex,
+      courseId,
     });
 
     res.status(200).json(chatLine);
