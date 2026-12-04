@@ -52,7 +52,6 @@ const getProjectSettings = async (req, res) => {
         'projectname',
         'description',
         'language',
-        'code',
         'isPrivate',
         'isSubmissionAllowed',
         'isLtiAllowed',
@@ -88,9 +87,8 @@ const getFullProject = async (req, res) => {
         {
           model: db.Course,
           as: 'courseSet',
-          attributes: ['coursename', 'contextId', 'description', 'id'],
+          attributes: ['coursename', 'contextId', 'description', 'id', 'userDisabledActions'],
           through: { attributes: [] },
-          include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
         },
         { model: db.File, as: 'fileSet', required: false },
         { model: db.File, as: 'configFile', where: { filename: 'codeboard.json' }, required: false },
@@ -144,9 +142,8 @@ const getLimitedProject = async (req, res) => {
         {
           model: db.Course,
           as: 'courseSet',
-          attributes: ['coursename', 'contextId', 'description', 'id'],
+          attributes: ['coursename', 'contextId', 'description', 'id', 'userDisabledActions'],
           through: { attributes: [] },
-          include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
         },
         { model: db.File, as: 'fileSet', where: { isHidden: false }, required: false },
         { model: db.File, as: 'configFile', where: { filename: 'codeboard.json' }, required: false },
@@ -208,17 +205,7 @@ const getUserProject = async (req, res) => {
   const courseId = req.query.courseId || null;
 
   try {
-    const userProject = await db.UserProject.findOne({
-      where: { projectId, userId, courseId },
-      include: [
-        {
-          model: db.Course,
-          as: 'course',
-          attributes: ['id', 'coursename'],
-          include: [{ model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] }],
-        },
-      ],
-    });
+    const userProject = await db.UserProject.findOne({ where: { projectId, userId, courseId } });
     if (!userProject) return res.status(404).json({ message: 'No saved version of the project found.' });
 
     const submission = await submissionSrv.getLastSuccessfulSubmission(courseId, projectId, userId);
@@ -228,11 +215,7 @@ const getUserProject = async (req, res) => {
     const userFiles = JSON.parse(userProject.files).filter((file) => !isProjectFile(file));
 
     res.status(200).json({
-      project: {
-        lastUId: userProject.lastUId,
-        userProjectId: userProject.id,
-      },
-      course: userProject.course,
+      project: { lastUId: userProject.lastUId },
       files: userFiles,
       projectCompleted: !!submission,
       lastSubmissionHasReview: !!submission?.hasCodeReview,
@@ -639,9 +622,6 @@ const initLtiSession = async (req, res) => {
       oauthNonce: req.body.oauth_nonce,
       oauthTimestamp: req.body.oauth_timestamp,
       oauthConsumerKey: req.body.oauth_consumer_key,
-      oauthSignatureMethod: req.body.oauth_signature_method,
-      oauthVersion: req.body.oauth_version,
-      oauthSignature: req.body.oauth_signature,
       CourseId: course?.id ?? null,
     });
 

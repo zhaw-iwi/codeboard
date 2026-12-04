@@ -17,6 +17,17 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.STRING,
       unique: true,
     },
+
+    // IDE actions hidden from the course users
+    userDisabledActions: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      defaultValue: [],
+      get() {
+        const value = this.getDataValue('userDisabledActions');
+        return typeof value === 'string' ? JSON.parse(value) : value;
+      },
+    },
   });
 
   Course.associate = (models) => {
@@ -27,8 +38,6 @@ module.exports = (sequelize, DataTypes) => {
     Course.hasMany(models.HelpRequest, { as: 'helpRequestSet', foreignKey: 'courseId' });
     Course.hasMany(models.Submission, { as: 'submissionSet', foreignKey: 'courseId' });
     Course.hasMany(models.UserProject, { as: 'userProjectSet', foreignKey: 'courseId', constraints: false });
-
-    Course.hasMany(models.CourseOption, { as: 'courseOptions', foreignKey: 'courseId' });
 
     Course.hasMany(models.AIUsage, { as: 'AIUsageCrs', foreignKey: 'courseId' });
   };

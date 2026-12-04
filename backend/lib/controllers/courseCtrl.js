@@ -11,15 +11,17 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
-const courseSrv = require('../services/courseSrv.js');
 const { logRequestError } = require('../logger.js');
 
 /**
- * Returns an error message if the course name or context ID is invalid
+ * Returns an error message if the course name, context ID or disabled actions are invalid
  */
 const validateCourse = (body) => {
   if (typeof body?.coursename !== 'string' || !body.coursename.trim()) return 'Course name is required.';
   if (!String(body.contextId ?? '').trim()) return 'Context ID is required.';
+  const actions = body.userDisabledActions;
+  const isActionList = Array.isArray(actions) && actions.every((action) => typeof action === 'string');
+  if (!isActionList) return 'userDisabledActions must be a list of action names.';
   return null;
 };
 
@@ -36,9 +38,9 @@ const createCourseForUser = async (req, res) => {
       coursename: req.body.coursename.trim(),
       description: req.body.description || '',
       contextId: String(req.body.contextId).trim(),
+      userDisabledActions: req.body.userDisabledActions,
     });
     await course.setCourseOwnerSet([req.user.id]);
-    await courseSrv.saveDisabledActions(course.id, req.body.courseOptions?.userDisabledActions);
 
     res.status(201).json({ message: 'Successfully created course.', id: course.id });
   } catch (err) {
@@ -249,11 +251,8 @@ const getCourseSettings = async (req, res) => {
   try {
     const course = await db.Course.findOne({
       where: { id: req.params.courseId },
-      attributes: ['id', 'coursename', 'description', 'contextId'],
-      include: [
-        { model: db.CourseOption, as: 'courseOptions', attributes: ['option', 'value'] },
-        { model: db.Project, as: 'projectSet', attributes: ['id', 'projectname'] },
-      ],
+      attributes: ['id', 'coursename', 'description', 'contextId', 'userDisabledActions'],
+      include: [{ model: db.Project, as: 'projectSet', attributes: ['id', 'projectname'] }],
     });
     res.status(200).json(course);
   } catch (err) {
@@ -282,8 +281,8 @@ const putCourseSettings = async (req, res) => {
       coursename: req.body.coursename.trim(),
       description: req.body.description || '',
       contextId: String(req.body.contextId).trim(),
+      userDisabledActions: req.body.userDisabledActions,
     });
-    await courseSrv.saveDisabledActions(course.id, req.body.courseOptions?.userDisabledActions);
 
     // Only own projects can be added (the course opens them to its LTI students); linked ones may stay
     const linkedIds = course.projectSet.map((project) => project.id);

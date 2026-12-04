@@ -5,16 +5,20 @@
  */
 
 module.exports = (sequelize, DataTypes) => {
-  const ChatLine = sequelize.define('ChatLine', {
-    // type of the line, e.g. text, hint
-    type: {
-      type: DataTypes.STRING,
-      defaultValue: 'text',
-    },
+  const ChatLine = sequelize.define(
+    'ChatLine',
+    {
+      // type of the line, e.g. text, hint
+      type: {
+        type: DataTypes.STRING,
+        defaultValue: 'text',
+      },
 
-    // the message, may contain html
-    message: DataTypes.TEXT('long'),
-  });
+      // the message, may contain html
+      message: DataTypes.TEXT('long'),
+    },
+    { indexes: [{ name: 'userId', fields: ['userId'] }] },
+  );
 
   ChatLine.associate = (models) => {
     ChatLine.belongsTo(models.Project, { as: 'project', foreignKey: 'ProjectId', onDelete: 'CASCADE' });

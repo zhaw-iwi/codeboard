@@ -13,9 +13,6 @@ module.exports = (sequelize, DataTypes) => {
     oauthNonce: DataTypes.STRING,
     oauthTimestamp: DataTypes.STRING,
     oauthConsumerKey: DataTypes.STRING,
-    oauthSignatureMethod: DataTypes.STRING,
-    oauthVersion: DataTypes.STRING,
-    oauthSignature: DataTypes.STRING,
   });
 
   LtiSession.associate = (models) => {

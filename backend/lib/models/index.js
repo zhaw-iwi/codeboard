@@ -17,6 +17,7 @@ const sequelize = new Sequelize(config.db.database, config.db.username, config.d
   logging: config.db.logging ? console.log : false,
   dialect: 'mysql',
   dialectOptions: { allowPublicKeyRetrieval: isLocalDb },
+  define: { charset: 'utf8mb4', collate: 'utf8mb4_unicode_ci' },
 });
 const db = {};
 

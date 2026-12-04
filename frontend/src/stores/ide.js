@@ -91,8 +91,8 @@ export const useIdeStore = defineStore('ide', () => {
   const isActionHidden = (action) => {
     if (project.value?.userRole !== 'user') return false;
 
-    const courseOption = course.value?.courseOptions?.find((option) => option.option === 'userDisabledActions');
-    const disabled = [...(courseOption?.value?.split('|') ?? []), ...[].concat(config.value.userDisabledActions ?? [])];
+    const courseActions = course.value?.userDisabledActions ?? [];
+    const disabled = [...courseActions, ...[].concat(config.value.userDisabledActions ?? [])];
     const isEnabled = [].concat(config.value.userEnabledActions ?? []).includes(action);
     return disabled.includes(action) && !isEnabled;
   };

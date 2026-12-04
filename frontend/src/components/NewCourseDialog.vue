@@ -20,7 +20,7 @@ const requiredRule = [(v) => !!String(v ?? '').trim() || 'Required'];
 // Empty form on open
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  course.value = { coursename: '', description: '', contextId: '', disabledActions: [] };
+  course.value = { coursename: '', description: '', contextId: '', userDisabledActions: [] };
   form.value?.resetValidation();
 });
 
@@ -31,11 +31,7 @@ const create = async () => {
   saving.value = true;
 
   try {
-    const { disabledActions, ...data } = course.value;
-    const { data: created } = await api.post('/courses', {
-      ...data,
-      courseOptions: { userDisabledActions: disabledActions.join('|') },
-    });
+    const { data: created } = await api.post('/courses', course.value);
     trigger('success', 'Course created');
     router.push({ name: 'CourseSettings', params: { courseId: created.id } });
   } catch (error) {
@@ -60,7 +56,7 @@ const create = async () => {
         <v-text-field v-model="course.coursename" :rules="requiredRule" label="Course name" />
         <v-textarea v-model="course.description" label="Description" rows="3" auto-grow />
         <v-text-field v-model="course.contextId" :rules="requiredRule" label="Context ID (Moodle ID)" />
-        <DisabledActionsField v-model="course.disabledActions" />
+        <DisabledActionsField v-model="course.userDisabledActions" />
       </v-card-text>
 
       <v-card-actions>

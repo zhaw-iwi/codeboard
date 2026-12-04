@@ -37,9 +37,7 @@ const toForm = (course) => ({
   coursename: course.coursename,
   description: course.description,
   contextId: course.contextId ?? '',
-  disabledActions: (course.courseOptions.find((opt) => opt.option === 'userDisabledActions')?.value ?? '')
-    .split('|')
-    .filter(Boolean),
+  userDisabledActions: [...course.userDisabledActions],
   projectIds: course.projectSet.map((prj) => prj.id),
 });
 
@@ -69,12 +67,11 @@ const save = async () => {
   saving.value = true;
 
   try {
-    const { disabledActions, projectIds, ...data } = settings.value;
+    const { projectIds, ...data } = settings.value;
     const requested = projectIds.map(Number);
     const { data: result } = await api.put(`/courses/${route.params.courseId}/settings`, {
       ...data,
       projectIds: requested,
-      courseOptions: { userDisabledActions: disabledActions.join('|') },
     });
 
     const removed = requested.filter((id) => !result.projectIds.includes(id));
@@ -142,7 +139,7 @@ watch(() => route.params.courseId, loadSettings, { immediate: true });
       <!-- Course options -->
       <v-card title="Course options" class="mb-4">
         <v-card-text>
-          <DisabledActionsField v-model="settings.disabledActions" />
+          <DisabledActionsField v-model="settings.userDisabledActions" />
         </v-card-text>
       </v-card>
 

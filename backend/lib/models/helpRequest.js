@@ -9,16 +9,21 @@
  */
 
 module.exports = (sequelize, DataTypes) => {
-  const HelpRequest = sequelize.define('HelpRequest', {
-    // status of the help request (open, pending, resolved ...)
-    status: DataTypes.STRING,
+  const HelpRequest = sequelize.define(
+    'HelpRequest',
+    {
+      // status of the help request (open, pending, resolved ...)
+      status: DataTypes.STRING,
 
-    // the files of the user's project as a JSON array; 'MEDIUMTEXT' is MySQL specific
-    userFilesDump: 'MEDIUMTEXT',
+      // the files of the user's project as a JSON array; 'MEDIUMTEXT' is MySQL specific
+      userFilesDump: 'MEDIUMTEXT',
 
-    // the files that were hidden at the time of the help request
-    hiddenFilesDump: 'MEDIUMTEXT',
-  });
+      // the files that were hidden at the time of the help request
+      hiddenFilesDump: 'MEDIUMTEXT',
+    },
+    // Lookups by user (no foreign key index)
+    { indexes: [{ name: 'userId', fields: ['userId'] }] },
+  );
 
   HelpRequest.associate = (models) => {
     HelpRequest.hasMany(models.ChatLine, { as: 'subject', foreignKey: 'subjectId', onDelete: 'CASCADE' });

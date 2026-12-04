@@ -415,17 +415,15 @@ const filterConfigForUsers = (content) => {
 };
 
 /**
- * Like the IDE: an action is hidden from users if the course option userDisabledActions or codeboard.json
+ * Like the IDE: an action is hidden from users if the course's userDisabledActions or codeboard.json
  * userDisabledActions contains it, unless codeboard.json userEnabledActions does.
  * @param config the parsed codeboard.json (getProjectConfig)
  * @param courseId the course of the request (checked by the caller) or null
  * @param action
  */
 const isActionHidden = async (config, courseId, action) => {
-  const courseOption = courseId
-    ? await db.CourseOption.findOne({ where: { courseId, option: 'userDisabledActions' } })
-    : null;
-  const disabled = [...(courseOption?.value?.split('|') ?? []), ...[].concat(config.userDisabledActions ?? [])];
+  const course = courseId ? await db.Course.findByPk(courseId, { attributes: ['userDisabledActions'] }) : null;
+  const disabled = [...(course?.userDisabledActions ?? []), ...[].concat(config.userDisabledActions ?? [])];
   const isEnabled = [].concat(config.userEnabledActions ?? []).includes(action);
   return disabled.includes(action) && !isEnabled;
 };

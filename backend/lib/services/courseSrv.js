@@ -7,7 +7,7 @@
 
 'use strict';
 
-const { Course, CourseOption, User, Project } = require('../models');
+const { Course, User, Project } = require('../models');
 
 /**
  * Returns the owners of a course as users {id, username}, [] if the course doesn't exist.
@@ -47,22 +47,6 @@ const isProjectInCourse = async (courseId, projectId) => {
 };
 
 /**
- * Stores the IDE actions that are disabled for users of a course
- * @param courseId
- * @param value action names separated by "|"
- */
-const saveDisabledActions = async (courseId, value) => {
-  if (typeof value !== 'string') return;
-  const [option, isCreated] = await CourseOption.findOrCreate({
-    where: { courseId, option: 'userDisabledActions' },
-    defaults: { value },
-  });
-  if (!isCreated) {
-    await option.update({ value });
-  }
-};
-
-/**
  * True for no course (null) or a course that contains the project
  * @param courseId the course ID of a request body
  * @param projectId
@@ -77,5 +61,4 @@ module.exports = {
   isCourseOwner,
   isProjectInCourse,
   isCourseOfProject,
-  saveDisabledActions,
 };
