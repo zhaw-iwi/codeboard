@@ -15,19 +15,39 @@ const gradeErrorMsg =
   'Error while submitting the grade to the course platform. Submit again or report the problem to the course admin.';
 
 /**
- * Checks the OAuth signature of an LTI launch request for a project.
- * @param req the request of the LTI tool consumer (e.g. Moodle or edX)
- * @returns {Promise<boolean>} true if the project allows LTI and the signature matches its secret
+ * Returns the course of an LTI launch: the course with the Moodle context ID, if it contains the project.
+ * @param contextId context_id of the launch
+ * @param projectId
+ * @returns {Promise<Model|null>} the course with id, ltiKey and ltiSecret
+ */
+const getLaunchCourse = async (contextId, projectId) => {
+  if (contextId === undefined) return null;
+  return db.Course.findOne({
+    where: { contextId: String(contextId) },
+    attributes: ['id', 'ltiKey', 'ltiSecret'],
+    include: [
+      { model: db.Project, as: 'projectSet', where: { id: projectId }, attributes: [], through: { attributes: [] } },
+    ],
+  });
+};
+
+/**
+ * Checks an LTI launch: the course of the launch has an LTI key and secret, the request uses its key
+ * and is signed with its secret.
+ * @param req the request of the LTI tool consumer (e.g. Moodle)
+ * @returns {Promise<boolean>}
  */
 const isRequestAuthorized = async (req) => {
-  const prj = await db.Project.findByPk(req.params.projectId);
-  const isLtiAllowed = prj?.isLtiAllowed;
-  if (!isLtiAllowed) return false;
+  const course = await getLaunchCourse(req.body.context_id, req.params.projectId);
+  const hasLti = Boolean(course?.ltiKey && course.ltiSecret);
+  if (!hasLti) return false;
+  const isCourseKey = req.body.oauth_consumer_key === course.ltiKey;
+  if (!isCourseKey) return false;
 
   const { oauth_signature: signature, ...parameters } = req.body;
   // behind the load balancer the host of the request isn't the public one
   const url = config.host + req.originalUrl;
-  const expectedSignature = oauthSignature.generate(req.method, url, parameters, prj.ltiSecret, '', {
+  const expectedSignature = oauthSignature.generate(req.method, url, parameters, course.ltiSecret, '', {
     encodeSignature: false,
   });
   const received = Buffer.from(String(signature ?? ''));
@@ -164,15 +184,12 @@ const submitGradeToLtiToolConsumer = async (projectId, ltiSessionId, ltiUser, lt
   };
 
   try {
-    const prj = await db.Project.findByPk(projectId);
-    const isLtiAllowed = prj?.isLtiAllowed;
-    if (!isLtiAllowed) {
-      return fail('The project does not allow submissions via LTI.', prj ? 'LTI not allowed' : 'no project');
-    }
-
     const ltiSession = await db.LtiSession.findOne({
       where: { id: ltiSessionId, oauthNonce: ltiNonce },
-      include: { model: db.User, where: { username: ltiUser } },
+      include: [
+        { model: db.User, where: { username: ltiUser } },
+        { model: db.Course, attributes: ['ltiKey', 'ltiSecret'] },
+      ],
     });
     if (ltiSession === null) {
       return fail(
@@ -180,13 +197,19 @@ const submitGradeToLtiToolConsumer = async (projectId, ltiSessionId, ltiUser, lt
         `no LTI session for user ${ltiUser} and nonce ${ltiNonce}`,
       );
     }
+    // Sessions from before the LTI settings moved to the course have no course
+    const course = ltiSession.Course;
+    const hasLti = Boolean(course?.ltiKey && course.ltiSecret);
+    if (!hasLti) {
+      return fail('Open the exercise again in Moodle and submit again.', 'no course with LTI key and secret');
+    }
 
     const res = await sendGrade(
       grade,
       ltiSession.lisResultSourcedid,
       ltiSession.lisOutcomeServiceUrl,
-      prj.ltiKey,
-      prj.ltiSecret,
+      course.ltiKey,
+      course.ltiSecret,
     );
     const answer = await res.text();
     // the tool consumer answers 200 also when it rejects the grade, imsx_codeMajor tells
@@ -228,6 +251,7 @@ const isValidLtiUserProjectSession = async (projectId, ltiSessionId, ltiUserId, 
 };
 
 module.exports = {
+  getLaunchCourse,
   isRequestAuthorized,
   generatePasswordFromLtiData,
   getLtiUser,

@@ -25,6 +25,7 @@ const requiredRule = [(v) => !!String(v ?? '').trim() || 'Required'];
 const projectIdsRule = [(v) => (v ?? []).every((id) => /^\d+$/.test(String(id))) || 'Project IDs must be numbers.'];
 
 const ownCourses = computed(() => ({ name: 'UserCourses', params: { username: authStore.user.username } }));
+const ltiUrl = `${window.location.origin}/lti/projects`;
 
 // Own projects and projects already in the course
 const projectItems = computed(() => {
@@ -33,11 +34,23 @@ const projectItems = computed(() => {
   return [...new Map(items).values()];
 });
 
+// Projects of the course that switch on actions the course disables (e.g. AI in an exam course)
+const overrides = computed(() => {
+  const selectedIds = settings.value.projectIds.map(Number);
+  const disabled = settings.value.userDisabledActions;
+  return original.value.projectSet
+    .filter((prj) => selectedIds.includes(prj.id))
+    .map((prj) => ({ ...prj, actions: prj.userEnabledActions.filter((action) => disabled.includes(action)) }))
+    .filter((prj) => prj.actions.length > 0);
+});
+
 const toForm = (course) => ({
   coursename: course.coursename,
   description: course.description,
   contextId: course.contextId ?? '',
   userDisabledActions: [...course.userDisabledActions],
+  ltiKey: course.ltiKey,
+  ltiSecret: course.ltiSecret,
   projectIds: course.projectSet.map((prj) => prj.id),
 });
 
@@ -87,6 +100,15 @@ const save = async () => {
   }
 };
 
+const copyLtiUrl = async () => {
+  try {
+    await navigator.clipboard.writeText(ltiUrl);
+    trigger('success', 'Link copied');
+  } catch {
+    trigger('error', 'The link could not be copied.');
+  }
+};
+
 const deleteCourse = async () => {
   deleting.value = true;
 
@@ -109,10 +131,7 @@ watch(() => route.params.courseId, loadSettings, { immediate: true });
     <!-- Course settings -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
       <BackButton :fallback="ownCourses" />
-      <div>
-        <h1 class="text-h4">Course settings</h1>
-        <div class="text-medium-emphasis">#{{ route.params.courseId }} - {{ original.coursename }}</div>
-      </div>
+      <h1 class="text-h4">Settings of {{ original.coursename }} (#{{ route.params.courseId }})</h1>
       <v-spacer />
       <v-btn
         color="primary"
@@ -136,10 +155,37 @@ watch(() => route.params.courseId, loadSettings, { immediate: true });
         </v-card-text>
       </v-card>
 
+      <!-- LTI -->
+      <v-card title="LTI (Moodle)" class="mb-4">
+        <v-card-text>
+          <v-text-field v-model="settings.ltiKey" label="LTI consumer key" />
+          <v-text-field v-model="settings.ltiSecret" label="LTI consumer secret" />
+          <v-text-field
+            :model-value="ltiUrl"
+            label="Tool URL for LTI access"
+            hint="Moodle activities set the custom parameter project_id=<project ID>. Launches need key and secret."
+            persistent-hint
+            append-inner-icon="mdi-content-copy"
+            readonly
+            @click:append-inner="copyLtiUrl"
+          />
+        </v-card-text>
+      </v-card>
+
       <!-- Course options -->
       <v-card title="Course options" class="mb-4">
         <v-card-text>
           <DisabledActionsField v-model="settings.userDisabledActions" />
+
+          <v-alert v-if="overrides.length" type="warning" variant="tonal" density="compact" class="mt-4">
+            These projects switch on actions the course disables, so their users get them anyway (change it in the
+            project settings):
+            <ul class="ms-4">
+              <li v-for="prj in overrides" :key="prj.id">
+                {{ prj.projectname }} (#{{ prj.id }}): {{ prj.actions.join(', ') }}
+              </li>
+            </ul>
+          </v-alert>
         </v-card-text>
       </v-card>
 

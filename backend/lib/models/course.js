@@ -28,6 +28,9 @@ module.exports = (sequelize, DataTypes) => {
         return typeof value === 'string' ? JSON.parse(value) : value;
       },
     },
+
+    ltiKey: { type: DataTypes.STRING, allowNull: false, defaultValue: '' },
+    ltiSecret: { type: DataTypes.STRING, allowNull: false, defaultValue: '' },
   });
 
   Course.associate = (models) => {

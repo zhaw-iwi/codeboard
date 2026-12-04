@@ -11,6 +11,7 @@ const { Op } = require('sequelize');
 const db = require('../models');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 const submissionSrv = require('../services/submissionSrv.js');
+const projectSrv = require('../services/projectSrv.js');
 const { logRequestError } = require('../logger.js');
 
 /**
@@ -19,8 +20,7 @@ const { logRequestError } = require('../logger.js');
 const validateCourse = (body) => {
   if (typeof body?.coursename !== 'string' || !body.coursename.trim()) return 'Course name is required.';
   if (!String(body.contextId ?? '').trim()) return 'Context ID is required.';
-  const actions = body.userDisabledActions;
-  const isActionList = Array.isArray(actions) && actions.every((action) => typeof action === 'string');
+  const isActionList = projectSrv.isActionList(body.userDisabledActions);
   if (!isActionList) return 'userDisabledActions must be a list of action names.';
   return null;
 };
@@ -39,6 +39,8 @@ const createCourseForUser = async (req, res) => {
       description: req.body.description || '',
       contextId: String(req.body.contextId).trim(),
       userDisabledActions: req.body.userDisabledActions,
+      ltiKey: String(req.body.ltiKey ?? '').trim(),
+      ltiSecret: String(req.body.ltiSecret ?? '').trim(),
     });
     await course.setCourseOwnerSet([req.user.id]);
 
@@ -62,7 +64,14 @@ const getUserCourses = async (req, res) => {
     const usr = await db.User.findOne({
       attributes: ['id', 'username'],
       where: { username: req.user.username },
-      include: [{ model: db.Course, as: 'courseOwnerSet', required: false }],
+      include: [
+        {
+          model: db.Course,
+          as: 'courseOwnerSet',
+          required: false,
+          attributes: ['id', 'coursename', 'description', 'contextId', 'createdAt'],
+        },
+      ],
     });
     res.status(200).json(usr);
   } catch (err) {
@@ -80,6 +89,7 @@ const getCourseProjects = async (req, res) => {
   try {
     const courseProjects = await db.Course.findOne({
       where: { id: req.params.courseId },
+      attributes: ['id', 'coursename', 'description', 'contextId'],
       include: [
         {
           model: db.Project,
@@ -251,8 +261,8 @@ const getCourseSettings = async (req, res) => {
   try {
     const course = await db.Course.findOne({
       where: { id: req.params.courseId },
-      attributes: ['id', 'coursename', 'description', 'contextId', 'userDisabledActions'],
-      include: [{ model: db.Project, as: 'projectSet', attributes: ['id', 'projectname'] }],
+      attributes: ['id', 'coursename', 'description', 'contextId', 'userDisabledActions', 'ltiKey', 'ltiSecret'],
+      include: [{ model: db.Project, as: 'projectSet', attributes: ['id', 'projectname', 'userEnabledActions'] }],
     });
     res.status(200).json(course);
   } catch (err) {
@@ -282,6 +292,8 @@ const putCourseSettings = async (req, res) => {
       description: req.body.description || '',
       contextId: String(req.body.contextId).trim(),
       userDisabledActions: req.body.userDisabledActions,
+      ltiKey: String(req.body.ltiKey ?? '').trim(),
+      ltiSecret: String(req.body.ltiSecret ?? '').trim(),
     });
 
     // Only own projects can be added (the course opens them to its LTI students); linked ones may stay

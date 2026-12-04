@@ -87,13 +87,12 @@ export const useIdeStore = defineStore('ide', () => {
   // Root folder and codeboard.json can't be renamed or deleted
   const isProtected = (file) => file === rootFile.value || isConfigFile(file);
 
-  // Course and codeboard.json settings apply to users only
+  // Course and project settings apply to users only
   const isActionHidden = (action) => {
     if (project.value?.userRole !== 'user') return false;
 
-    const courseActions = course.value?.userDisabledActions ?? [];
-    const disabled = [...courseActions, ...[].concat(config.value.userDisabledActions ?? [])];
-    const isEnabled = [].concat(config.value.userEnabledActions ?? []).includes(action);
+    const disabled = [...(course.value?.userDisabledActions ?? []), ...project.value.userDisabledActions];
+    const isEnabled = project.value.userEnabledActions.includes(action);
     return disabled.includes(action) && !isEnabled;
   };
 
@@ -121,7 +120,8 @@ export const useIdeStore = defineStore('ide', () => {
       lastUId: data.lastUId ?? Math.max(0, ...fileSet.map((file) => file.uniqueId)),
       userRole: data.userRole,
       username: data.username ?? null,
-      isSubmissionAllowed: !!data.isSubmissionAllowed,
+      userDisabledActions: data.userDisabledActions ?? [],
+      userEnabledActions: data.userEnabledActions ?? [],
       projectCompleted: !!data.projectCompleted,
       lastSubmissionHasReview: !!data.lastSubmissionHasReview,
       updatedAt: data.updatedAt ?? null,

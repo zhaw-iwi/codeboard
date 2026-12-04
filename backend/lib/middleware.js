@@ -275,7 +275,8 @@ const isLtiUserElseNextRoute = async (req, res, next) => {
 };
 
 /**
- * Route can only be accessed if the project allows LTI and the LTI request is signed with its key/secret.
+ * Route can only be accessed if the course of the launch contains the project and the request is signed with
+ * the course's LTI key/secret.
  * Assumes: the projectId is valid
  * Executes next() or sends a 401.
  *
@@ -294,7 +295,7 @@ const isLtiRequestAuthorized = async (req, res, next) => {
   } else {
     res.status(401).json({
       statusCode: 401,
-      message: 'The project does not allow access via LTI or the provided key/secret combination is wrong.',
+      message: 'No codeboard course with this Moodle course contains the project, or the LTI key/secret is wrong.',
     });
   }
 };

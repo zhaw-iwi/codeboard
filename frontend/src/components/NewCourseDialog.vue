@@ -20,7 +20,7 @@ const requiredRule = [(v) => !!String(v ?? '').trim() || 'Required'];
 // Empty form on open
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  course.value = { coursename: '', description: '', contextId: '', userDisabledActions: [] };
+  course.value = { coursename: '', description: '', contextId: '', userDisabledActions: ['tree-view'] };
   form.value?.resetValidation();
 });
 

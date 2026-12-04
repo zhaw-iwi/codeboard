@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/config/axios';
 import { languages } from '@/config/languages';
+import { ideActions } from '@/config/ideActions';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import BackButton from '@/components/BackButton.vue';
@@ -24,8 +25,13 @@ const deleting = ref(false);
 const requiredRule = [(v) => !!v?.trim() || 'Required'];
 const ownersRule = [(v) => !!v?.length || 'A project needs at least one owner.'];
 
-const ltiUrl = computed(() => `${window.location.origin}/lti/projects/${route.params.projectId}`);
 const ownProjects = computed(() => ({ name: 'UserProjects', params: { username: authStore.user.username } }));
+
+const actionState = (prj, name) => {
+  if (prj.userEnabledActions.includes(name)) return 'on';
+  if (prj.userDisabledActions.includes(name)) return 'off';
+  return 'course';
+};
 
 // Form values from server data, own courses only
 const toForm = (prj) => {
@@ -35,10 +41,7 @@ const toForm = (prj) => {
     description: prj.description,
     language: prj.language,
     isPrivate: prj.isPrivate,
-    isSubmissionAllowed: prj.isSubmissionAllowed,
-    isLtiAllowed: prj.isLtiAllowed,
-    ltiKey: prj.ltiKey,
-    ltiSecret: prj.ltiSecret,
+    actions: Object.fromEntries(ideActions.map(({ name }) => [name, actionState(prj, name)])),
     ownerSet: prj.ownerSet.map((usr) => usr.username),
     userSet: prj.userSet.map((usr) => usr.username),
     courseSet: prj.courseSet.map((course) => course.id).filter((id) => ownCourseIds.includes(id)),
@@ -71,7 +74,13 @@ const save = async () => {
   saving.value = true;
 
   try {
-    await api.put(`/projects/${route.params.projectId}/settings`, settings.value);
+    const { actions, ...data } = settings.value;
+    const namesIn = (state) => Object.keys(actions).filter((name) => actions[name] === state);
+    await api.put(`/projects/${route.params.projectId}/settings`, {
+      ...data,
+      userDisabledActions: namesIn('off'),
+      userEnabledActions: namesIn('on'),
+    });
     trigger('success', 'Changes saved');
 
     // No access after removing yourself
@@ -102,15 +111,6 @@ const deleteProject = async () => {
   }
 };
 
-const copyLtiUrl = async () => {
-  try {
-    await navigator.clipboard.writeText(ltiUrl.value);
-    trigger('success', 'Link copied');
-  } catch {
-    trigger('error', 'The link could not be copied.');
-  }
-};
-
 watch(() => route.params.projectId, loadSettings, { immediate: true });
 </script>
 
@@ -119,10 +119,7 @@ watch(() => route.params.projectId, loadSettings, { immediate: true });
     <!-- Project settings -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
       <BackButton :fallback="ownProjects" />
-      <div>
-        <h1 class="text-h4">Project settings</h1>
-        <div class="text-medium-emphasis">#{{ route.params.projectId }} - {{ original.projectname }}</div>
-      </div>
+      <h1 class="text-h4">Settings of {{ original.projectname }} (#{{ route.params.projectId }})</h1>
       <v-spacer />
       <v-btn color="primary" prepend-icon="mdi-code-braces" :to="`/projects/${route.params.projectId}`">
         Open in IDE
@@ -194,31 +191,38 @@ watch(() => route.params.projectId, loadSettings, { immediate: true });
         </v-card-text>
       </v-card>
 
-      <!-- Submission and LTI -->
-      <v-card title="Submission and LTI" class="mb-4">
+      <!-- IDE actions -->
+      <v-card title="IDE actions" class="mb-4">
         <v-card-text>
-          <v-checkbox
-            v-model="settings.isSubmissionAllowed"
-            label="Allow users to submit their code (e.g. for grading or evaluating users' implementations)"
-            hide-details
-          />
-          <v-checkbox
-            v-model="settings.isLtiAllowed"
-            label="Allow LTI access (LTI users can access the project regardless of access control settings)"
-            hide-details
-          />
-
-          <template v-if="settings.isLtiAllowed">
-            <v-text-field v-model="settings.ltiKey" label="LTI consumer key" class="mt-4" />
-            <v-text-field v-model="settings.ltiSecret" label="LTI consumer secret" />
-            <v-text-field
-              :model-value="ltiUrl"
-              label="URL for LTI access"
-              append-inner-icon="mdi-content-copy"
-              readonly
-              @click:append-inner="copyLtiUrl"
-            />
-          </template>
+          <div class="text-body-2 text-medium-emphasis mb-2">
+            Course: the course settings decide. On or Off: applies in every course. Owners always see all actions.
+          </div>
+          <v-row density="compact">
+            <v-col
+              v-for="action in ideActions"
+              :key="action.name"
+              cols="12"
+              md="6"
+              class="d-flex align-center ga-2 px-md-8"
+            >
+              <span v-tooltip="action.desc" class="flex-grow-1">{{ action.name }}</span>
+              <v-btn-toggle
+                v-model="settings.actions[action.name]"
+                density="compact"
+                variant="outlined"
+                divided
+                mandatory
+              >
+                <v-btn value="course" size="small">Course</v-btn>
+                <v-btn value="on" size="small">On</v-btn>
+                <v-btn value="off" size="small">Off</v-btn>
+              </v-btn-toggle>
+            </v-col>
+          </v-row>
+          <div class="text-caption text-medium-emphasis mt-4">
+            LTI (Moodle): key and secret are set in the course settings, the Moodle activity sets the custom parameter
+            project_id={{ route.params.projectId }}.
+          </div>
         </v-card-text>
       </v-card>
 

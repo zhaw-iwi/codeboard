@@ -1,43 +1,38 @@
 {
-    "_comment": "Specify the main file used for compiling your application. Specify the main class used for running your application.",
-    "MainFileForCompilation": "Main.java",
-    "MainClassForRunning": "Main",
-    "userEnabledActions": [],
-    "userDisabledActions": [],
-    "Testing": {
-        "onSuccess": "Gratulation! Alle Tests waren erfolgreich",
-        "useCompileTests": true,
-        "ioTests": [
-            {
-                "name": "Ausgabe Hallo Welt",
-                "input": [
-                    "i1",
-                    "i2"
-                ],
-                "expectedOutput": "Hallo Welt",
-                "tests": [
-                    {
-                        "matching": "Hallo Welt",
-                        "pass": true,
-                        "note": "Super",
-                        "type": "flexible"
-                    },
-                    {
-                        "matching": ".*",
-                        "pass": false,
-                        "note": "Fehler",
-                        "type": "regex"
-                    }
-                ]
-            }
+  "_comment": "Specify the main file used for compiling your application. Specify the main class used for running your application.",
+  "MainFileForCompilation": "Main.java",
+  "MainClassForRunning": "Main",
+  "Testing": {
+    "onSuccess": "Gratulation! Alle Tests waren erfolgreich",
+    "useCompileTests": true,
+    "ioTests": [
+      {
+        "name": "Ausgabe Hallo Welt",
+        "input": ["i1", "i2"],
+        "expectedOutput": "Hallo Welt",
+        "tests": [
+          {
+            "matching": "Hallo Welt",
+            "pass": true,
+            "note": "Super",
+            "type": "flexible"
+          },
+          {
+            "matching": ".*",
+            "pass": false,
+            "note": "Fehler",
+            "type": "regex"
+          }
         ]
-    },
-    "Help": {
-        "tips": [
-            {
-                "name": "Passe den String an",
-                "note": "Versuche System.out.println(); so anzupassen, dass 'Hallo Welt' ausgegeben wird"
-            }
-        ]
-    }
+      }
+    ]
+  },
+  "Help": {
+    "tips": [
+      {
+        "name": "Passe den String an",
+        "note": "Versuche System.out.println(); so anzupassen, dass 'Hallo Welt' ausgegeben wird"
+      }
+    ]
+  }
 }

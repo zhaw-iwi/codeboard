@@ -415,16 +415,25 @@ const filterConfigForUsers = (content) => {
 };
 
 /**
- * Like the IDE: an action is hidden from users if the course's userDisabledActions or codeboard.json
- * userDisabledActions contains it, unless codeboard.json userEnabledActions does.
- * @param config the parsed codeboard.json (getProjectConfig)
+ * True for a list of IDE action names (userDisabledActions, userEnabledActions)
+ * @param value
+ */
+const isActionList = (value) => Array.isArray(value) && value.every((action) => typeof action === 'string');
+
+/**
+ * Like the IDE: an action is hidden from users if the course's or the project's userDisabledActions
+ * contains it, unless the project's userEnabledActions does.
+ * @param projectId
  * @param courseId the course of the request (checked by the caller) or null
  * @param action
  */
-const isActionHidden = async (config, courseId, action) => {
-  const course = courseId ? await db.Course.findByPk(courseId, { attributes: ['userDisabledActions'] }) : null;
-  const disabled = [...(course?.userDisabledActions ?? []), ...[].concat(config.userDisabledActions ?? [])];
-  const isEnabled = [].concat(config.userEnabledActions ?? []).includes(action);
+const isActionHidden = async (projectId, courseId, action) => {
+  const [project, course] = await Promise.all([
+    db.Project.findByPk(projectId, { attributes: ['userDisabledActions', 'userEnabledActions'] }),
+    courseId ? db.Course.findByPk(courseId, { attributes: ['userDisabledActions'] }) : null,
+  ]);
+  const disabled = [...(course?.userDisabledActions ?? []), ...(project?.userDisabledActions ?? [])];
+  const isEnabled = (project?.userEnabledActions ?? []).includes(action);
   return disabled.includes(action) && !isEnabled;
 };
 
@@ -432,6 +441,7 @@ module.exports = {
   getProjectConfig,
   isConfigFile,
   filterConfigForUsers,
+  isActionList,
   isActionHidden,
   isValidProjectId,
   isPublicProject,

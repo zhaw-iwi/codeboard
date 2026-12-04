@@ -53,10 +53,8 @@ const getProjectSettings = async (req, res) => {
         'description',
         'language',
         'isPrivate',
-        'isSubmissionAllowed',
-        'isLtiAllowed',
-        'ltiKey',
-        'ltiSecret',
+        'userDisabledActions',
+        'userEnabledActions',
       ],
       include: [
         { model: db.User, as: 'ownerSet', attributes: ['username'] },
@@ -82,7 +80,15 @@ const getFullProject = async (req, res) => {
   try {
     const prj = await db.Project.findOne({
       where: { id: req.params.projectId },
-      attributes: ['id', 'projectname', 'language', 'description', 'lastUId', 'isSubmissionAllowed'],
+      attributes: [
+        'id',
+        'projectname',
+        'language',
+        'description',
+        'lastUId',
+        'userDisabledActions',
+        'userEnabledActions',
+      ],
       include: [
         {
           model: db.Course,
@@ -119,8 +125,7 @@ const getSampleSolutionFile = async (projectId, userId, courseId) => {
   const submission = await projectSrv.checkSubmission(projectId, userId, courseId);
   if (!submission) return null;
 
-  const projectConfig = await projectSrv.getProjectConfig(projectId);
-  const sampleSolutionHidden = await projectSrv.isActionHidden(projectConfig, courseId, 'sampleSolution');
+  const sampleSolutionHidden = await projectSrv.isActionHidden(projectId, courseId, 'sampleSolution');
   if (sampleSolutionHidden) return null;
 
   return db.File.findOne({ where: { ProjectId: projectId, filename: 'sampleSolution.html' } });
@@ -137,7 +142,15 @@ const getLimitedProject = async (req, res) => {
 
   try {
     const project = await db.Project.findByPk(projectId, {
-      attributes: ['id', 'projectname', 'language', 'description', 'lastUId', 'isSubmissionAllowed'],
+      attributes: [
+        'id',
+        'projectname',
+        'language',
+        'description',
+        'lastUId',
+        'userDisabledActions',
+        'userEnabledActions',
+      ],
       include: [
         {
           model: db.Course,
@@ -239,6 +252,16 @@ const putProjectSettings = async (req, res) => {
   const hasValidMembers = Array.isArray(ownerNames) && ownerNames.length > 0 && Array.isArray(userNames);
   if (!hasValidMembers) return res.status(400).json({ message: 'A project needs at least one owner.' });
 
+  const disabledActions = req.body.userDisabledActions;
+  const enabledActions = req.body.userEnabledActions;
+  const hasActionLists = projectSrv.isActionList(disabledActions) && projectSrv.isActionList(enabledActions);
+  if (!hasActionLists) {
+    const message = 'userDisabledActions and userEnabledActions must be lists of action names.';
+    return res.status(400).json({ message });
+  }
+  const isOnAndOff = disabledActions.some((action) => enabledActions.includes(action));
+  if (isOnAndOff) return res.status(400).json({ message: 'An IDE action can not be on and off at once.' });
+
   try {
     // Unknown usernames
     const names = [...new Set([...ownerNames, ...userNames])];
@@ -269,10 +292,8 @@ const putProjectSettings = async (req, res) => {
       description: req.body.description,
       language: req.body.language,
       isPrivate: !!req.body.isPrivate,
-      isSubmissionAllowed: !!req.body.isSubmissionAllowed,
-      isLtiAllowed: !!req.body.isLtiAllowed,
-      ltiKey: req.body.ltiKey,
-      ltiSecret: req.body.ltiSecret,
+      userDisabledActions: disabledActions,
+      userEnabledActions: enabledActions,
     });
     await prj.setCourseSet([...otherCourseIds, ...selectedCourseIds]);
     await prj.setOwnerSet(usersByName(ownerNames));
@@ -607,13 +628,12 @@ const initLtiSession = async (req, res) => {
   if (contextId === undefined) return res.status(400).json({ message: 'The LTI request has no context ID.' });
 
   try {
-    // The course of the Moodle course only if it contains the project, otherwise the IDE opens without a course
-    const course = await db.Course.findOne({
-      where: { contextId },
-      include: [
-        { model: db.Project, as: 'projectSet', where: { id: projectId }, attributes: [], through: { attributes: [] } },
-      ],
-    });
+    // Found by isLtiRequestAuthorized already; the course may have changed since
+    const course = await ltiSrv.getLaunchCourse(contextId, projectId);
+    if (!course) {
+      return res.status(401).json({ message: 'No codeboard course with this Moodle course contains the project.' });
+    }
+
     const ltiSession = await db.LtiSession.create({
       UserId: req.user.id,
       ProjectId: projectId,
@@ -622,7 +642,7 @@ const initLtiSession = async (req, res) => {
       oauthNonce: req.body.oauth_nonce,
       oauthTimestamp: req.body.oauth_timestamp,
       oauthConsumerKey: req.body.oauth_consumer_key,
-      CourseId: course?.id ?? null,
+      CourseId: course.id,
     });
 
     // LTI data for the submission of the grade
@@ -640,8 +660,7 @@ const initLtiSession = async (req, res) => {
       [...Object.entries(ltiParams), ...customParams].filter(([, value]) => value !== undefined),
     );
 
-    const path = course ? `/courses/${course.id}/projects/${projectId}` : `/projects/${projectId}`;
-    res.redirect(`${path}?${query}`);
+    res.redirect(`/courses/${course.id}/projects/${projectId}?${query}`);
   } catch (err) {
     logRequestError(req, err);
     res.status(500).json({
@@ -664,6 +683,12 @@ const submit = async (req, res, isOwner) => {
   const isLtiSubmission = ltiSessionId !== -1;
 
   try {
+    // Owners test their project; users only if submit isn't switched off for them
+    if (!isOwner) {
+      const isSubmitHidden = await projectSrv.isActionHidden(projectId, courseId, 'submit');
+      if (isSubmitHidden) return res.status(403).json({ message: 'Submissions are disabled for this project.' });
+    }
+
     const protectedFiles = await projectSrv.getProtectedFilesOfProject(projectId);
     const hiddenFileSet = protectedFiles.filter((file) => file.isHidden);
     data.files = projectSrv.getCombinedFiles(protectedFiles, req.body.files);
@@ -825,11 +850,11 @@ const requestHint = async (req, res) => {
 
   try {
     const projectConfig = await projectSrv.getProjectConfig(projectId);
-    const areTipsHidden = await projectSrv.isActionHidden(projectConfig, courseId, 'tips');
+    const areTipsHidden = await projectSrv.isActionHidden(projectId, courseId, 'tips');
     if (areTipsHidden) return res.status(403).json({ message: 'Tips are disabled for this project.' });
 
     // With AI hints the tip limit counts the AI tips and these together, like the AI route and the IDE
-    const areAiHintsHidden = await projectSrv.isActionHidden(projectConfig, courseId, 'ai-hints');
+    const areAiHintsHidden = await projectSrv.isActionHidden(projectId, courseId, 'ai-hints');
     const hasTipLimit = !areAiHintsHidden;
     if (hasTipLimit) {
       const sentTips = await chatSrv.countHintChatLines(req.user.id, projectId);
@@ -980,7 +1005,7 @@ const getUserProjectForProject = async (req, res) => {
         {
           model: db.Project,
           as: 'project',
-          attributes: ['id', 'projectname', 'language', 'description', 'isSubmissionAllowed'],
+          attributes: ['id', 'projectname', 'language', 'description'],
         },
         { model: db.User, as: 'user', attributes: ['id', 'username'] },
         { model: db.Course, as: 'course', attributes: ['id', 'coursename'], required: false },
@@ -1022,7 +1047,6 @@ const getUserProjectForProject = async (req, res) => {
       language: userProject.project.language,
       description: userProject.project.description,
       lastUId,
-      isSubmissionAllowed: false,
       fileSet,
       course: userProject.course,
       userRole: 'userproject',

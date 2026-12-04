@@ -31,7 +31,7 @@ const checkProject = async (req, res, actions) => {
 
   const projectConfig = await projectSrv.getProjectConfig(projectId);
   for (const action of actions) {
-    const isHidden = await projectSrv.isActionHidden(projectConfig, courseId, action);
+    const isHidden = await projectSrv.isActionHidden(projectId, courseId, action);
     if (isHidden) {
       res.status(403).json({ message: 'This AI tool is disabled for the project.' });
       return null;

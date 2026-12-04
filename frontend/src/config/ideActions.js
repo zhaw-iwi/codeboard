@@ -1,11 +1,11 @@
-// IDE actions a course can disable
+// IDE actions a course or project can switch off for its users
 export const ideActions = [
   { name: 'ai-compiler', desc: 'If enabled compiler error message gets explained using chatgpt' },
   { name: 'ai-hints', desc: 'If enabled relevant hint gets selected using chat-gpt' },
   { name: 'ai-qa', desc: 'If enabled the question gets answered using chat-gpt' },
   { name: 'beautify', desc: 'If enabled the beautify button is available in the IDE' },
   { name: 'codeReview', desc: 'If enabled the code is reviews by chatgpt after a successful submission' },
-  { name: 'compile', desc: 'If enabled the run-button is available in the IDE' },
+  { name: 'compile', desc: 'If enabled the compile and run buttons are available in the IDE' },
   { name: 'compiler', desc: 'If enabled the compiler-tab is available in the IDE' },
   { name: 'edit', desc: 'Edit button' },
   { name: 'editor-settings', desc: 'If enabled the settings-button is available in the IDE' },
@@ -15,9 +15,9 @@ export const ideActions = [
   { name: 'info', desc: 'If enabled the info tab is available in the IDE' },
   { name: 'lecturer-qa', desc: 'If enabled the questions are answered by the lecturer' },
   { name: 'reset', desc: 'If enabled the reset button (Original wiederherstellen) is available in the IDE' },
-  { name: 'run', desc: 'If enabled the run-button is available in the IDE' },
   { name: 'sampleSolution', desc: 'If enabled the sample-solution tab is available in the IDE' },
   { name: 'save', desc: 'If enabled the save project button is available in the IDE' },
+  { name: 'submit', desc: 'If enabled users can submit their code (e.g. for grading in Moodle)' },
   { name: 'test', desc: 'If enabled the test tab is available in the IDE' },
   { name: 'tips', desc: 'If enabled the tips tab is available in the IDE' },
   { name: 'tree-view', desc: 'If enabled the tree-view on the left side is available in the IDE' },

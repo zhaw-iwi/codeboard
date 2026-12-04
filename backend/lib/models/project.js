@@ -5,6 +5,12 @@
  */
 
 module.exports = (sequelize, DataTypes) => {
+  const parsedJson = (name) =>
+    function get() {
+      const value = this.getDataValue(name);
+      return typeof value === 'string' ? JSON.parse(value) : value;
+    };
+
   const Project = sequelize.define('Project', {
     // the name of the project
     projectname: DataTypes.STRING,
@@ -21,17 +27,19 @@ module.exports = (sequelize, DataTypes) => {
     // is the project a private project
     isPrivate: { type: DataTypes.BOOLEAN, defaultValue: false },
 
-    // does the project allow users to submit their solutions, e.g. through a submit-button
-    isSubmissionAllowed: { type: DataTypes.BOOLEAN, defaultValue: false },
-
-    // is the access to the project via LTI allowed
-    isLtiAllowed: { type: DataTypes.BOOLEAN, defaultValue: false },
-
-    // the lti key
-    ltiKey: { type: DataTypes.STRING, defaultValue: '' },
-
-    // the lti secret
-    ltiSecret: { type: DataTypes.STRING, defaultValue: '' },
+    // IDE actions the project switches off or on for its users, over the course's userDisabledActions
+    userDisabledActions: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      defaultValue: [],
+      get: parsedJson('userDisabledActions'),
+    },
+    userEnabledActions: {
+      type: DataTypes.JSON,
+      allowNull: false,
+      defaultValue: [],
+      get: parsedJson('userEnabledActions'),
+    },
   });
 
   Project.associate = (models) => {

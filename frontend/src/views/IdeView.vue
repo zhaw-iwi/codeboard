@@ -84,7 +84,7 @@ const hasTips = computed(
     !ide.isActionHidden('tips') &&
     ([].concat(ide.config.Help?.tips ?? []).length > 0 || !ide.isActionHidden('ai-hints')),
 );
-const showSubmit = computed(() => ide.project.isSubmissionAllowed && !ide.isActionHidden('submit'));
+const showSubmit = computed(() => ['owner', 'user'].includes(ide.project.userRole) && !ide.isActionHidden('submit'));
 const canSubmit = computed(() => ide.project.userRole === 'user');
 
 // Tabs of the right sidebar in the old order, hidden ones are left out
@@ -209,7 +209,8 @@ const loadProject = async () => {
 
   try {
     await ide.load(route);
-    showTree.value = !ide.isActionHidden('tree-view') && ['owner', 'help', 'submission'].includes(ide.project.userRole);
+    const isTreeOpen = ['owner', 'help', 'submission', 'userproject'].includes(ide.project.userRole);
+    showTree.value = !ide.isActionHidden('tree-view') && isTreeOpen;
     openViewFiles();
     // Lecturers answer help requests
     openTab(ide.project.userRole === 'help' ? 'questions' : 'description');
