@@ -16,9 +16,17 @@ const project = ref(null);
 const course = ref(null);
 const search = ref('');
 
-const titles = { userprojects: 'User-Versionen', submissions: 'Submissions', helprequests: 'Hilfe-Anfragen' };
+const titles = { userprojects: 'User versions', submissions: 'Submissions', helprequests: 'Help requests' };
 
 const type = computed(() => route.params.versionType);
+
+// Like the settings pages, e.g. "Submissions of Loops (#12) in Java 1 (#3)"
+const title = computed(() => {
+  const parts = [titles[type.value]];
+  if (project.value) parts.push(`of ${project.value.projectname} (#${project.value.id})`);
+  if (course.value) parts.push(`in ${course.value.coursename} (#${course.value.id})`);
+  return parts.join(' ');
+});
 
 const backFallback = computed(() => {
   const { projectId, courseId } = route.params;
@@ -35,11 +43,10 @@ const headers = computed(() => {
   // Versions of all projects of a course
   const hasManyProjects = !route.params.projectId;
   if (hasManyProjects) list.push({ title: 'Project', key: 'project.projectname' });
+  const hasManyCourses = !route.params.courseId;
+  if (hasManyCourses) list.push({ title: 'Course', key: 'courseId' });
   if (type.value === 'helprequests') {
-    list.push(
-      { title: 'Status', key: 'status' },
-      { title: 'Best submission', key: 'bestSubmission', sortable: false },
-    );
+    list.push({ title: 'Status', key: 'status' }, { title: 'Best submission', key: 'bestSubmission', sortable: false });
   }
   if (type.value === 'submissions') {
     list.push(
@@ -97,17 +104,7 @@ watch(() => route.fullPath, loadVersions, { immediate: true });
     <!-- Title -->
     <div class="d-flex align-center flex-wrap ga-4 mb-6">
       <BackButton :fallback="backFallback" />
-      <div>
-        <h1 class="text-h4">{{ titles[type] }}</h1>
-        <div class="d-flex flex-wrap ga-2 mt-1">
-          <v-chip v-if="project" prepend-icon="mdi-folder-outline" size="small" label>
-            {{ project.projectname }}
-          </v-chip>
-          <v-chip v-if="course" prepend-icon="mdi-school-outline" size="small" label>
-            {{ course.coursename }}
-          </v-chip>
-        </div>
-      </div>
+      <h1 class="text-h4">{{ title }}</h1>
       <v-spacer />
       <v-text-field
         v-model="search"
@@ -133,6 +130,10 @@ watch(() => route.fullPath, loadVersions, { immediate: true });
           <router-link :to="`/users/${value}`">{{ value }}</router-link>
         </template>
         <template #item.updatedAt="{ value }">{{ formatDateTime(value) }}</template>
+        <template #item.courseId="{ value }">
+          <v-chip v-if="value > 0" size="small" label>#{{ value }}</v-chip>
+          <template v-else>-</template>
+        </template>
 
         <!-- Help requests -->
         <template #item.status="{ value }">

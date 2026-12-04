@@ -50,6 +50,7 @@ const findSubmissions = async (args, orderBy = null) =>
       'createdAt',
       'updatedAt',
       'projectId',
+      'courseId',
     ],
     where: getWhereClause(args),
     include: [

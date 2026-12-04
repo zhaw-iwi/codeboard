@@ -972,7 +972,7 @@ const getHelpRequest = async (req, res) => {
 const getAllUserProjectsForProject = async (req, res) => {
   try {
     const result = await db.UserProject.findAll({
-      attributes: ['id', 'updatedAt', 'isLastStoredByOwner', 'projectId'],
+      attributes: ['id', 'updatedAt', 'isLastStoredByOwner', 'projectId', 'courseId'],
       where: { projectId: req.params.projectId },
       include: [
         { model: db.User, as: 'user', attributes: [['id', 'userId'], 'username'] },

@@ -112,10 +112,6 @@ watch(
   <div class="d-flex flex-column h-100">
     <!-- Header -->
     <div class="d-flex align-center ga-1 pl-3 pr-1 border-b">
-      <v-chip prepend-icon="mdi-folder" size="small">
-        {{ ide.project.name }}
-      </v-chip>
-      <v-spacer />
       <template v-if="ide.isOwner">
         <v-btn
           icon="mdi-file-plus-outline"
@@ -227,8 +223,7 @@ watch(
       color="error"
     >
       <v-card-text v-if="deleteDialog.file">
-        Do you really want to delete <strong>{{ deleteDialog.file.filename }}</strong
-        >?
+        Do you really want to delete <strong>{{ deleteDialog.file.filename }}</strong>?
         <template v-if="deleteDialog.file.isFolder">All files and folders in it are deleted as well.</template>
       </v-card-text>
       <v-card-actions>

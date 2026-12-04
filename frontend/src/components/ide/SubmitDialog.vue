@@ -159,7 +159,7 @@ watch(open, (isOpen) => {
         height="24"
         rounded
       >
-        <span v-if="!loading" class="text-caption font-weight-bold">
+        <span v-if="!loading" class="text-caption font-weight-bold text-white">
           {{ passed }} von {{ total }} Tests bestanden
         </span>
       </v-progress-linear>

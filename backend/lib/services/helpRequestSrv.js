@@ -44,6 +44,7 @@ const findHelpRequests = async (args) =>
       'createdAt',
       'updatedAt',
       'projectId',
+      'courseId',
     ],
     where: getWhereClause(args),
     order: ['updatedAt'],
