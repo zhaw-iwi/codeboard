@@ -2,9 +2,8 @@
 import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/config/axios';
-import { useListFilter } from '@/composables/useListFilter';
 import { useSnackbar } from '@/composables/useSnackbar';
-import ListFilterBar from '@/components/ListFilterBar.vue';
+import ListTable from '@/components/ListTable.vue';
 import NewCourseDialog from '@/components/NewCourseDialog.vue';
 
 const route = useRoute();
@@ -14,14 +13,23 @@ const { trigger } = useSnackbar();
 const user = ref(null);
 const duplicate = ref(null);
 const newCourseDialog = ref(false);
-const { search, sortBy, filtered: filteredCourses } = useListFilter(() => user.value?.courseOwnerSet, 'coursename');
 
-const courseActions = [
-  { icon: 'mdi-cog-outline', title: 'Settings', path: 'settings' },
-  { icon: 'mdi-content-duplicate', title: 'User versions', path: 'userprojects' },
-  { icon: 'mdi-school-outline', title: 'Submissions', path: 'submissions' },
-  { icon: 'mdi-comment-question-outline', title: 'Help requests', path: 'helprequests' },
+const columns = [
+  { title: 'Description', key: 'description', sortable: false },
+  { title: 'Moodle ID', key: 'contextId' },
+  { title: 'Created', key: 'createdAt' },
 ];
+
+const results = [
+  { title: 'User versions', path: 'userprojects' },
+  { title: 'Submissions', path: 'submissions' },
+  { title: 'Help requests', path: 'helprequests' },
+];
+
+const projectsLink = (course) => ({
+  name: 'UserCourseProjects',
+  params: { username: user.value.username, courseId: course.id },
+});
 
 const formatDate = (date) => new Date(date).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
@@ -60,8 +68,6 @@ watch(() => route.params.username, loadCourses, { immediate: true });
       <v-btn color="success" prepend-icon="mdi-plus" @click="newCourseDialog = true">Create new course</v-btn>
     </div>
 
-    <ListFilterBar v-if="user.courseOwnerSet.length" v-model:search="search" v-model:sort-by="sortBy" />
-
     <v-empty-state
       v-if="!user.courseOwnerSet.length"
       icon="mdi-school-outline"
@@ -69,57 +75,65 @@ watch(() => route.params.username, loadCourses, { immediate: true });
       action-text="Create new course"
       @click:action="newCourseDialog = true"
     />
-    <v-empty-state v-else-if="!filteredCourses.length" icon="mdi-magnify" title="No courses match your search" />
 
-    <!-- Course cards -->
-    <v-row>
-      <v-col v-for="course in filteredCourses" :key="course.id" cols="12" md="6">
-        <v-card class="h-100 d-flex flex-column">
-          <v-card-item>
-            <v-card-title>{{ course.coursename }}</v-card-title>
-            <v-card-subtitle>#{{ course.id }} - {{ formatDate(course.createdAt) }}</v-card-subtitle>
-          </v-card-item>
+    <ListTable
+      v-if="user.courseOwnerSet.length"
+      :items="user.courseOwnerSet"
+      name-title="Course"
+      name-key="coursename"
+      :columns="columns"
+    >
+      <template #item.contextId="{ value }">
+        <template v-if="value">{{ value }}</template>
+        <v-chip v-else color="#854D0E" size="small" prepend-icon="mdi-alert-outline">Missing</v-chip>
+      </template>
 
-          <v-card-text class="flex-grow-1">
-            <p v-if="course.description" class="mb-2" style="white-space: pre-line">{{ course.description }}</p>
-            <div v-if="course.contextId" class="text-caption text-medium-emphasis">
-              Context ID (Moodle ID): {{ course.contextId }}
-            </div>
-          </v-card-text>
+      <template #item.createdAt="{ value }">{{ formatDate(value) }}</template>
 
-          <v-card-actions>
+      <template #actions="{ item }">
+        <v-btn
+          icon="mdi-folder-outline"
+          variant="text"
+          size="small"
+          :to="projectsLink(item)"
+          :aria-label="`Projects of ${item.coursename}`"
+          v-tooltip="'Projects'"
+        />
+
+        <v-btn
+          icon="mdi-cog-outline"
+          variant="text"
+          size="small"
+          :to="`/courses/${item.id}/settings`"
+          :aria-label="`Settings of ${item.coursename}`"
+          v-tooltip="'Settings'"
+        />
+
+        <v-menu>
+          <template #activator="{ props: menu }">
             <v-btn
-              color="primary"
-              prepend-icon="mdi-folder-outline"
-              :to="{ name: 'UserCourseProjects', params: { username: user.username, courseId: course.id } }"
-            >
-              Projects
-            </v-btn>
-            <v-spacer />
-            <v-btn
-              v-for="action in courseActions"
-              :key="action.path"
-              :icon="action.icon"
-              :to="`/courses/${course.id}/${action.path}`"
-              :aria-label="action.title"
-              v-tooltip="action.title"
-              size="small"
+              v-bind="menu"
+              icon="mdi-dots-vertical"
               variant="text"
-            />
-            <v-btn
-              icon="mdi-content-copy"
-              aria-label="Duplicate"
-              v-tooltip="'Duplicate'"
               size="small"
-              variant="text"
-              :loading="duplicate === course.id"
-              :disabled="duplicate !== null"
-              @click="duplicateCourse(course)"
+              :loading="duplicate === item.id"
+              :aria-label="`Actions for ${item.coursename}`"
             />
-          </v-card-actions>
-        </v-card>
-      </v-col>
-    </v-row>
+          </template>
+          <v-list density="compact" min-width="200">
+            <v-list-subheader>Results</v-list-subheader>
+            <v-list-item
+              v-for="result in results"
+              :key="result.path"
+              :title="result.title"
+              :to="`/courses/${item.id}/${result.path}`"
+            />
+            <v-divider class="my-1" />
+            <v-list-item title="Duplicate" :disabled="duplicate !== null" @click="duplicateCourse(item)" />
+          </v-list>
+        </v-menu>
+      </template>
+    </ListTable>
 
     <NewCourseDialog v-model="newCourseDialog" />
   </v-container>

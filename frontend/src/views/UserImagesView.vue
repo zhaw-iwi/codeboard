@@ -3,8 +3,7 @@ import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/config/axios';
 import { useSnackbar } from '@/composables/useSnackbar';
-import { useListFilter } from '@/composables/useListFilter';
-import ListFilterBar from '@/components/ListFilterBar.vue';
+import ListTable from '@/components/ListTable.vue';
 import ImageUploadDialog from '@/components/ImageUploadDialog.vue';
 import AppDialog from '@/components/AppDialog.vue';
 
@@ -13,7 +12,10 @@ const router = useRouter();
 const { trigger } = useSnackbar();
 
 const images = ref(null);
-const { search, sortBy, filtered: filteredImages } = useListFilter(images, 'imgName');
+const columns = [
+  { title: 'Preview', key: 'path', sortable: false },
+  { title: 'Uploaded', key: 'createdAt' },
+];
 
 const uploadDialog = ref(false);
 const deleteDialog = ref(false);
@@ -74,38 +76,43 @@ watch(() => route.params.username, loadImages, { immediate: true });
       <v-btn color="success" prepend-icon="mdi-upload" @click="uploadDialog = true">Upload images</v-btn>
     </div>
 
-    <ListFilterBar v-if="images.length" v-model:search="search" v-model:sort-by="sortBy" />
-
     <v-empty-state v-if="!images.length" icon="mdi-image-outline" title="No images uploaded yet" />
-    <v-empty-state v-else-if="!filteredImages.length" icon="mdi-magnify" title="No images match your search" />
 
-    <!-- Image cards -->
-    <v-row>
-      <v-col v-for="img in filteredImages" :key="img.id" cols="12" sm="6" md="4" lg="3">
-        <v-card class="h-100 d-flex flex-column">
-          <v-img :src="`/${img.path}`" :alt="img.imgName" :aspect-ratio="16 / 9" class="bg-grey-lighten-4" cover />
+    <ListTable v-else :items="images" name-title="Name" name-key="imgName" :columns="columns">
+      <template #item.createdAt="{ value }">{{ formatDate(value) }}</template>
 
-          <v-card-item class="flex-grow-1">
-            <v-card-title class="text-body-1">{{ img.imgName }}</v-card-title>
-            <v-card-subtitle>#{{ img.id }} - {{ formatDate(img.createdAt) }}</v-card-subtitle>
-          </v-card-item>
+      <template #item.path="{ item }">
+        <v-img
+          :src="`/${item.path}`"
+          :alt="`Preview of ${item.imgName}`"
+          width="64"
+          height="40"
+          class="my-2 bg-grey-lighten-4"
+          rounded
+          cover
+        />
+      </template>
 
-          <v-card-actions>
-            <v-btn prepend-icon="mdi-content-copy" @click="copyHtml(img)">Copy HTML</v-btn>
-            <v-spacer />
-            <v-btn
-              icon="mdi-delete-outline"
-              color="error"
-              variant="text"
-              size="small"
-              aria-label="Delete"
-              v-tooltip="'Delete'"
-              @click="confirmDelete(img)"
-            />
-          </v-card-actions>
-        </v-card>
-      </v-col>
-    </v-row>
+      <template #actions="{ item }">
+        <v-btn
+          icon="mdi-content-copy"
+          variant="text"
+          size="small"
+          :aria-label="`Copy the HTML of ${item.imgName}`"
+          v-tooltip="'Copy HTML'"
+          @click="copyHtml(item)"
+        />
+        <v-btn
+          icon="mdi-delete-outline"
+          color="error"
+          variant="text"
+          size="small"
+          :aria-label="`Delete ${item.imgName}`"
+          v-tooltip="'Delete'"
+          @click="confirmDelete(item)"
+        />
+      </template>
+    </ListTable>
 
     <ImageUploadDialog v-model="uploadDialog" :username="route.params.username" @uploaded="loadImages" />
 
