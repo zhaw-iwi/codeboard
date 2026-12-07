@@ -3,13 +3,16 @@ import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '@/config/axios';
 import { useListFilter } from '@/composables/useListFilter';
+import { useSnackbar } from '@/composables/useSnackbar';
 import ListFilterBar from '@/components/ListFilterBar.vue';
 import NewCourseDialog from '@/components/NewCourseDialog.vue';
 
 const route = useRoute();
 const router = useRouter();
+const { trigger } = useSnackbar();
 
 const user = ref(null);
+const duplicate = ref(null);
 const newCourseDialog = ref(false);
 const { search, sortBy, filtered: filteredCourses } = useListFilter(() => user.value?.courseOwnerSet, 'coursename');
 
@@ -28,6 +31,20 @@ const loadCourses = async () => {
     user.value = data;
   } catch {
     router.replace({ name: 'NotFound' });
+  }
+};
+
+const duplicateCourse = async (course) => {
+  duplicate.value = course.id;
+  try {
+    const { data } = await api.post(`/courses/${course.id}/duplicate`);
+    const skipped = data.skippedProjects ? ` ${data.skippedProjects} project(s) of other owners were not added.` : '';
+    trigger('success', `Course duplicated. Enter the context ID of the new Moodle course.${skipped}`);
+    router.push({ name: 'CourseSettings', params: { courseId: data.id } });
+  } catch {
+    trigger('error', 'The course could not be duplicated.');
+  } finally {
+    duplicate.value = null;
   }
 };
 
@@ -88,6 +105,16 @@ watch(() => route.params.username, loadCourses, { immediate: true });
               v-tooltip="action.title"
               size="small"
               variant="text"
+            />
+            <v-btn
+              icon="mdi-content-copy"
+              aria-label="Duplicate"
+              v-tooltip="'Duplicate'"
+              size="small"
+              variant="text"
+              :loading="duplicate === course.id"
+              :disabled="duplicate !== null"
+              @click="duplicateCourse(course)"
             />
           </v-card-actions>
         </v-card>

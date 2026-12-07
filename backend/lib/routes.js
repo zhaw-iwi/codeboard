@@ -80,6 +80,14 @@ module.exports = (app) => {
     courseCtrl.putCourseSettings,
   );
   app.delete('/api/courses/:courseId', mw.isValidCourseId, mw.isAuth, mw.isCourseOwner, courseCtrl.deleteCourse);
+  app.post(
+    '/api/courses/:courseId/duplicate',
+    mw.isValidCourseId,
+    mw.isAuth,
+    mw.isRegisteredUser,
+    mw.isCourseOwner,
+    courseCtrl.duplicateCourse,
+  );
 
   /** Projects */
 

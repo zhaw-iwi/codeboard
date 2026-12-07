@@ -4,7 +4,6 @@ import { avatars } from '@/config/avatars';
 defineProps({
   avatar: { type: String, default: 'neutral' },
   title: { type: String, default: '' },
-  // below the card, on the side of the message
   date: { type: String, default: '' },
   error: { type: Boolean, default: false },
   end: { type: Boolean, default: false },

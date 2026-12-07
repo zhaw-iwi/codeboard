@@ -322,6 +322,57 @@ const putCourseSettings = async (req, res) => {
 };
 
 /**
+ * Copies a course with its settings, owners and the linked projects the user owns.
+ * The copy has no context ID (unique): the owner sets the one of the new Moodle course in the settings.
+ */
+const duplicateCourse = async (req, res) => {
+  try {
+    const course = await db.Course.findByPk(req.params.courseId, {
+      include: [
+        { model: db.User, as: 'courseOwnerSet', attributes: ['id'], through: { attributes: [] } },
+        {
+          model: db.Project,
+          as: 'projectSet',
+          attributes: ['id'],
+          through: { attributes: [] },
+          include: [{ model: db.User, as: 'ownerSet', attributes: ['id'], through: { attributes: [] } }],
+        },
+      ],
+    });
+
+    // only copy own projects
+    const isOwnProject = (project) => project.ownerSet.some((owner) => owner.id === req.user.id);
+    const ownProjects = course.projectSet.filter(isOwnProject);
+
+    const copy = await db.sequelize.transaction(async (transaction) => {
+      const newCourse = await db.Course.create(
+        {
+          coursename: `${course.coursename} (copy)`,
+          description: course.description,
+          contextId: null,
+          userDisabledActions: course.userDisabledActions,
+          ltiKey: course.ltiKey,
+          ltiSecret: course.ltiSecret,
+        },
+        { transaction },
+      );
+      await newCourse.setCourseOwnerSet(course.courseOwnerSet, { transaction });
+      await newCourse.setProjectSet(ownProjects, { transaction });
+      return newCourse;
+    });
+
+    res.status(201).json({
+      message: 'Course duplicated.',
+      id: copy.id,
+      skippedProjects: course.projectSet.length - ownProjects.length,
+    });
+  } catch (err) {
+    logRequestError(req, err);
+    res.status(500).json({ message: 'Error while duplicating the course.' });
+  }
+};
+
+/**
  * Deletes a course.
  * Assumes: a valid courseId
  * Assumes: the user calling has the right to delete the course (e.g. is the owner)
@@ -348,6 +399,7 @@ module.exports = {
   getCourseProjectSubmissions,
   getCourseProjectUserProjects,
   getCourseSettings,
+  duplicateCourse,
   putCourseSettings,
   deleteCourse,
 };
