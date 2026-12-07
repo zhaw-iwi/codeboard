@@ -11,9 +11,9 @@ const props = defineProps({
 const formatDate = (value) =>
   new Date(value).toLocaleString('de-DE', {
     weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
-    month: 'long',
-    day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -41,7 +41,7 @@ const view = computed(() => {
 </script>
 
 <template>
-  <ChatMessage :avatar="view.avatar" :end="view.end" :title="line.title" :subtitle="formatDate(line.createdAt)">
+  <ChatMessage :avatar="view.avatar" :end="view.end" :title="line.title" :date="formatDate(line.createdAt)">
     <TeacherHtml v-if="view.html !== undefined" :html="view.html" />
     <template v-else>{{ view.text }}</template>
   </ChatMessage>

@@ -167,9 +167,13 @@ watch(() => route.fullPath, loadVersions, { immediate: true });
               v-tooltip="'Mark as answered'"
               @click="markAnswered(item)"
             />
-            <v-btn size="small" prepend-icon="mdi-code-braces" :to="`/projects/${item.projectId}/${type}/${item.id}`">
-              Open in IDE
-            </v-btn>
+            <v-btn
+              icon="mdi-code-braces"
+              size="small"
+              variant="text"
+              v-tooltip="'Open in IDE'"
+              :to="`/projects/${item.projectId}/${type}/${item.id}`"
+            />
           </div>
         </template>
       </v-data-table>
