@@ -410,7 +410,7 @@ module.exports = (app) => {
 
   /** Chat */
 
-  // the user and the project owners only
+  // project owners: the chat of every user
   app.get(
     '/api/chat/:username/:projectId',
     mw.isValidProjectId,
@@ -418,8 +418,16 @@ module.exports = (app) => {
     mw.isOwnerElseNextRoute,
     chatCtrl.getChatHistory,
   );
-  app.get('/api/chat/:username/:projectId', mw.isSelf, chatCtrl.getOwnChatHistory);
-  // answers of the project owners; the server writes all other chat lines
+  // the own chat: user of the project, LTI user or public project
+  app.get(
+    '/api/chat/:username/:projectId',
+    mw.isSelf,
+    mw.isCourseOfProject,
+    mw.isUserElseNextRoute,
+    chatCtrl.getOwnChatHistory,
+  );
+  app.get('/api/chat/:username/:projectId', mw.isLtiUserElseNextRoute, chatCtrl.getOwnChatHistory);
+  app.get('/api/chat/:username/:projectId', mw.isPublicProject, chatCtrl.getOwnChatHistory);
   app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwner, chatCtrl.addHelpRequestAnswer);
 
   /** Containers */

@@ -36,29 +36,18 @@ const isPublicProject = async (projectId) => {
 };
 
 /**
- * Returns the usernames of the owners of a project, [] if the project doesn't exist.
+ * Returns true if the user is in a member list of the project.
  * @param projectId
- * @returns {Promise<string[]>}
+ * @param username
+ * @param as the association: ownerSet (ProjectsOwners) or userSet (ProjectsUsers)
+ * @returns {Promise<boolean>}
  */
-const getProjectOwners = async (projectId) => {
-  const prj = await db.Project.findOne({
+const isProjectMember = async (projectId, username, as) => {
+  const count = await db.Project.count({
     where: { id: projectId },
-    include: [{ model: db.User, as: 'ownerSet', attributes: ['username'] }],
+    include: [{ model: db.User, as, where: { username }, attributes: [] }],
   });
-  return prj ? prj.ownerSet.map((owner) => owner.username) : [];
-};
-
-/**
- * Returns the usernames of the users of a project, [] if the project doesn't exist.
- * @param projectId
- * @returns {Promise<string[]>}
- */
-const getProjectUsers = async (projectId) => {
-  const prj = await db.Project.findOne({
-    where: { id: projectId },
-    include: [{ model: db.User, as: 'userSet', attributes: ['username'] }],
-  });
-  return prj ? prj.userSet.map((user) => user.username) : [];
+  return count > 0;
 };
 
 /**
@@ -67,10 +56,7 @@ const getProjectUsers = async (projectId) => {
  * @param username
  * @returns {Promise<boolean>}
  */
-const isProjectOwner = async (projectId, username) => {
-  const owners = await getProjectOwners(projectId);
-  return owners.includes(username);
-};
+const isProjectOwner = (projectId, username) => isProjectMember(projectId, username, 'ownerSet');
 
 /**
  * Returns true if the given user is a user of the given project.
@@ -78,10 +64,7 @@ const isProjectOwner = async (projectId, username) => {
  * @param username
  * @returns {Promise<boolean>}
  */
-const isProjectUser = async (projectId, username) => {
-  const users = await getProjectUsers(projectId);
-  return users.includes(username);
-};
+const isProjectUser = (projectId, username) => isProjectMember(projectId, username, 'userSet');
 
 /**
  * Adds new files to a project.

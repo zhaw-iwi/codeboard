@@ -146,10 +146,12 @@ export const useIdeStore = defineStore('ide', () => {
         }
       : {};
 
+  const requestQuery = () => ({ ...ltiParams(), courseId: courseId.value ?? undefined });
+
   // Owner, user or LTI user
   const loadProject = async (projectId) => {
     const { data } = await api.get(`/projects/${projectId}`, {
-      params: { ...ltiParams(), courseId: courseId.value ?? undefined },
+      params: requestQuery(),
     });
     if (courseId.value && !data.course) throw new Error('The project is not part of the course');
 
@@ -159,7 +161,7 @@ export const useIdeStore = defineStore('ide', () => {
     if (data.userRole === 'user' && authStore.isAuthenticated) {
       try {
         const { data: saved } = await api.get(`/users/${authStore.user.username}/projects/${projectId}`, {
-          params: { ...ltiParams(), courseId: courseId.value ?? undefined },
+          params: requestQuery(),
         });
         fileSet = mergeSavedFiles(fileSet, saved.files);
         Object.assign(data, {
@@ -229,7 +231,7 @@ export const useIdeStore = defineStore('ide', () => {
   // Original files of the project, saved only on the next save
   const resetToOriginal = async () => {
     const { data } = await api.get(`/projects/${project.value.id}`, {
-      params: { ...ltiParams(), courseId: courseId.value ?? undefined },
+      params: requestQuery(),
     });
     files.value = data.fileSet;
     openFileIds.value = openFileIds.value.filter((uniqueId) => getFile(uniqueId));
@@ -367,6 +369,7 @@ export const useIdeStore = defineStore('ide', () => {
     rootFile,
     activeFile,
     requestContext,
+    requestQuery,
     getFile,
     getChildren,
     getFolder,

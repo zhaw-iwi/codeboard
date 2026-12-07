@@ -26,7 +26,7 @@ export const useChatStore = defineStore('chat', () => {
   const load = async () => {
     const current = session;
     const username = ide.project.username ?? authStore.user.username;
-    const { data } = await api.get(`/chat/${username}/${ide.project.id}`, { params: { courseId: ide.course?.id } });
+    const { data } = await api.get(`/chat/${username}/${ide.project.id}`, { params: ide.requestQuery() });
     if (current === session) lines.value = data.data;
   };
 
