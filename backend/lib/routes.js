@@ -347,6 +347,14 @@ module.exports = (app) => {
     mw.isOwner,
     projectCtrl.getHelpRequest,
   );
+  // owners answer a help request; the server writes all other chat lines
+  app.post(
+    '/api/projects/:projectId/helpRequests/:helpRequestId/answer',
+    mw.isValidProjectIdAndHelpRequestIdCombo,
+    mw.isAuth,
+    mw.isOwner,
+    chatCtrl.addHelpRequestAnswer,
+  );
   app.get(
     '/api/projects/:projectId/helpRequests',
     mw.isValidProjectId,
@@ -428,7 +436,6 @@ module.exports = (app) => {
   );
   app.get('/api/chat/:username/:projectId', mw.isLtiUserElseNextRoute, chatCtrl.getOwnChatHistory);
   app.get('/api/chat/:username/:projectId', mw.isPublicProject, chatCtrl.getOwnChatHistory);
-  app.post('/api/chat/:username/:projectId', mw.isValidProjectId, mw.isAuth, mw.isOwner, chatCtrl.addHelpRequestAnswer);
 
   /** Containers */
 

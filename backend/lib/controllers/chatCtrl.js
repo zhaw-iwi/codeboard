@@ -7,45 +7,60 @@
  * @date 27.12.2019
  */
 
+const { Op } = require('sequelize');
 const db = require('../models');
 const chatSrv = require('../services/chatSrv.js');
-const userSrv = require('../services/userSrv.js');
 const helpRequestSrv = require('../services/helpRequestSrv.js');
 const { logRequestError } = require('../logger.js');
 
 /**
- * Answer of a project owner in the chat of a user: answers the newest help request of the user (in its course)
- * and marks the open ones as answered.
- * Assumes: the request is from an owner of the project (route)
- * @param req req.body.message the answer as plain text
+ * Answer of a project owner to a help request, shown under its question in the chat of the user.
+ * The help request and the older open ones of the user in the same course are marked as answered; newer ones stay
+ * open
+ * @param req req.params.helpRequestId, req.body.message the answer as plain text
  * @param res
  */
 const addHelpRequestAnswer = async (req, res) => {
-  const { username, projectId } = req.params;
+  const { projectId, helpRequestId } = req.params;
   const message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
   if (!message) return res.status(400).json({ message: 'The answer is empty.' });
 
   try {
-    const user = await userSrv.getUser(username);
-    const helpRequest = user
-      ? await db.HelpRequest.findOne({
-          where: { projectId, userId: user.id },
-          order: [['createdAt', 'DESC']],
-          include: [{ model: db.ChatLine, as: 'chatLine', attributes: ['courseId'] }],
-        })
-      : null;
-    if (!helpRequest) return res.status(404).json({ message: 'The user has no help request for this project.' });
+    const helpRequest = await db.HelpRequest.findByPk(helpRequestId, {
+      include: [
+        { model: db.User, as: 'user', attributes: ['username'] },
+        { model: db.ChatLine, as: 'chatLine', attributes: ['courseId'] },
+      ],
+    });
+    if (!helpRequest?.user) return res.status(404).json({ message: 'The user of the help request no longer exists.' });
 
-    await db.HelpRequest.update(
-      { status: 'answered' },
-      { where: { projectId, userId: user.id, status: 'unanswered' } },
-    );
-    const chatLine = await chatSrv.addChatLine(username, projectId, {
-      author: req.user.username,
-      type: 'helpRequestAnswer',
-      message,
-      questionId: helpRequest.chatLineId,
-      courseId: helpRequest.chatLine?.courseId,
+    const chatLine = await db.sequelize.transaction(async (t) => {
+      const line = await chatSrv.addChatLine(
+        helpRequest.user.username,
+        projectId,
+        {
+          author: req.user.username,
+          type: 'helpRequestAnswer',
+          message,
+          questionId: helpRequest.chatLineId,
+          courseId: helpRequest.chatLine?.courseId,
+        },
+        { transaction: t },
+      );
+      await db.HelpRequest.update(
+        { status: 'answered' },
+        {
+          where: {
+            projectId,
+            userId: helpRequest.userId,
+            courseId: helpRequest.courseId,
+            status: 'unanswered',
+            id: { [Op.lte]: helpRequest.id },
+          },
+          transaction: t,
+        },
+      );
+      return line;
     });
     helpRequestSrv.sendAnswerMail(helpRequest.id);
 

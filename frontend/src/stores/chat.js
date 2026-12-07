@@ -109,7 +109,9 @@ export const useChatStore = defineStore('chat', () => {
   // Answer of a lecturer to the inspected help request
   const answer = async (message) => {
     const current = session;
-    const { data } = await api.post(`/chat/${ide.project.username}/${ide.project.id}`, { message });
+    const { data } = await api.post(`/projects/${ide.project.id}/helpRequests/${ide.project.helpRequestId}/answer`, {
+      message,
+    });
     if (current === session) lines.value.push(data);
   };
 
