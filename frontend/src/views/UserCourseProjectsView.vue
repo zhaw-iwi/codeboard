@@ -42,7 +42,7 @@ watch(() => route.params.courseId, loadProjects, { immediate: true });
     <!-- Project cards -->
     <v-row>
       <v-col v-for="prj in filteredProjects" :key="prj.id" cols="12" md="6">
-        <ProjectCard :project="prj" show-actions />
+        <ProjectCard :project="prj" :course-id="route.params.courseId" show-actions />
       </v-col>
     </v-row>
   </v-container>

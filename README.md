@@ -53,8 +53,9 @@ sudo mysql_install_db
 sudo mysql_secure_installation
 
 # You should now create a db user with limited privilges and a secure password.
-# Then create the database for codeboard using the MySQL command: CREATE SCHEMA `codeboard` ;
-# You might also want to create other database, e.g. for testing: CREATE SCHEMA `codeboard-test`;
+# Then create the database for codeboard using the MySQL command:
+# CREATE SCHEMA `codeboard` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+# The backend creates the tables at its first start.
 ```
 
 We also need to install MongoDB. Follow the instructions [here](https://www.digitalocean.com/community/tutorials/how-to-install-mongodb-on-ubuntu-14-04).
@@ -87,10 +88,10 @@ cd backend && npm start
 cd frontend && npm run dev
 ```
 
-Test the backend
+Lint the frontend (ESLint and oxlint)
 
 ```
-cd backend && npm test
+cd frontend && npm run lint
 ```
 
 <!-- DEPLOYMENT -->

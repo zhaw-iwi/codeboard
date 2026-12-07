@@ -1,26 +1,36 @@
 <script setup>
+import { computed } from 'vue';
 import { useSnackbar } from '@/composables/useSnackbar';
 
-defineProps({
+const props = defineProps({
   project: { type: Object, required: true },
   showActions: { type: Boolean, default: false },
+  courseId: { type: [String, Number], default: null },
 });
 
 const { trigger } = useSnackbar();
 
+// settings and stats exist per project only, the version lists also per course
 const actions = [
   { icon: 'mdi-cog-outline', title: 'Settings', path: 'settings' },
-  { icon: 'mdi-content-duplicate', title: 'User versions', path: 'userprojects' },
-  { icon: 'mdi-school-outline', title: 'Submissions', path: 'submissions' },
-  { icon: 'mdi-comment-question-outline', title: 'Help requests', path: 'helprequests' },
+  { icon: 'mdi-content-duplicate', title: 'User versions', path: 'userprojects', inCourse: true },
+  { icon: 'mdi-school-outline', title: 'Submissions', path: 'submissions', inCourse: true },
+  { icon: 'mdi-comment-question-outline', title: 'Help requests', path: 'helprequests', inCourse: true },
   { icon: 'mdi-chart-bar', title: 'Statistics', path: 'stats' },
 ];
 
+const projectPath = computed(() => `/projects/${props.project.id}`);
+const courseProjectPath = computed(() =>
+  props.courseId ? `/courses/${props.courseId}${projectPath.value}` : projectPath.value,
+);
+
+const actionPath = (action) => `${action.inCourse ? courseProjectPath.value : projectPath.value}/${action.path}`;
+
 const formatDate = (date) => new Date(date).toLocaleDateString('en-US', { dateStyle: 'medium' });
 
-const shareProject = async (id) => {
+const shareProject = async () => {
   try {
-    await navigator.clipboard.writeText(`${window.location.origin}/projects/${id}`);
+    await navigator.clipboard.writeText(`${window.location.origin}${courseProjectPath.value}`);
     trigger('success', 'Link copied');
   } catch {
     trigger('error', 'The link could not be copied.');
@@ -52,7 +62,7 @@ const shareProject = async (id) => {
           size="small"
           aria-label="Copy link"
           v-tooltip="'Copy link'"
-          @click="shareProject(project.id)"
+          @click="shareProject"
         />
       </template>
     </v-card-item>
@@ -73,14 +83,14 @@ const shareProject = async (id) => {
     </v-card-text>
 
     <v-card-actions>
-      <v-btn color="primary" prepend-icon="mdi-code-braces" :to="`/projects/${project.id}`">Open in IDE</v-btn>
+      <v-btn color="primary" prepend-icon="mdi-code-braces" :to="courseProjectPath">Open in IDE</v-btn>
       <v-spacer />
       <template v-if="showActions">
         <v-btn
           v-for="action in actions"
           :key="action.path"
           :icon="action.icon"
-          :to="`/projects/${project.id}/${action.path}`"
+          :to="actionPath(action)"
           :aria-label="action.title"
           v-tooltip="action.title"
           size="small"
