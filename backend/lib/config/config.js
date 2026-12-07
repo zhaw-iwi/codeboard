@@ -97,7 +97,6 @@ module.exports = {
     openaiAPIKey: process.env.OPENAI_API_KEY,
     endpoint: process.env.OPENAI_DEPLOYMENT_ENDPOINT,
     deploymentId: process.env.OPENAI_DEPLOYMENT_NAME,
-    apiVersion: process.env.OPENAI_API_VERSION,
     weeklyRequests: Number(process.env.AI_WEEKLY_REQUESTS) || 100,
   },
 };

@@ -8,7 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { AzureOpenAI } = require('openai');
+const { OpenAI } = require('openai');
 const config = require('../config/config.js');
 const db = require('../models');
 
@@ -25,13 +25,10 @@ const usageStatsColumns = [
   'createdAt',
 ];
 
-// client of the Azure OpenAI API
-const client = new AzureOpenAI({
-  endpoint: config.gpt.endpoint,
+// client of the Azure OpenAI v1 API
+const client = new OpenAI({
+  baseURL: new URL('/openai/v1/', config.gpt.endpoint).href,
   apiKey: config.gpt.openaiAPIKey,
-  apiVersion: config.gpt.apiVersion,
-  deployment: config.gpt.deploymentId,
-  // the IDE waits for the answer; the SDK default is 10 minutes with 2 retries
   timeout: 60 * 1000,
   maxRetries: 1,
 });
@@ -54,16 +51,11 @@ const fillPrompt = (template, values) =>
     return values[key];
   });
 
-// system prompt and the context as sections like <student code>...</student code>
-const toMessages = (system, context) => [
-  { role: 'system', content: system },
-  {
-    role: 'user',
-    content: Object.entries(context)
-      .map(([name, text]) => `<${name}>\n${text}\n</${name}>`)
-      .join('\n\n'),
-  },
-];
+// the context as sections like <student code>...</student code>
+const toInput = (context) =>
+  Object.entries(context)
+    .map(([name, text]) => `<${name}>\n${text}\n</${name}>`)
+    .join('\n\n');
 
 /**
  * The AI tools: the name stored in AIUsage, the system prompt (lib/prompts) with the placeholders {{language}},
@@ -94,17 +86,15 @@ const tools = {
       'predefined files': project.staticFiles,
       'sample solution': project.solution,
     }),
-    responseFormat: {
+    textFormat: {
       type: 'json_schema',
-      json_schema: {
-        name: 'hint',
-        strict: true,
-        schema: {
-          type: 'object',
-          properties: { hint: { type: ['string', 'null'], description: 'The hint, null if there is none' } },
-          required: ['hint'],
-          additionalProperties: false,
-        },
+      name: 'hint',
+      strict: true,
+      schema: {
+        type: 'object',
+        properties: { hint: { type: ['string', 'null'], description: 'The hint, null if there is none' } },
+        required: ['hint'],
+        additionalProperties: false,
       },
     },
   },
@@ -149,15 +139,21 @@ const tools = {
  * @returns {Promise<string|Object>} the answer of the model, parsed for tools with structured output
  */
 const ask = async (tool, input, { userId, courseId, projectId }) => {
-  const { usageName, system, context, responseFormat } = tools[tool];
-  const messages = toMessages(fillPrompt(system, { ...rules, language: input.project.language }), context(input));
+  const { usageName, system, context, textFormat } = tools[tool];
+  const instructions = fillPrompt(system, { ...rules, language: input.project.language });
   try {
-    const completion = await client.chat.completions.create({ messages, response_format: responseFormat });
-    const { usage } = completion;
+    const response = await client.responses.create({
+      model: config.gpt.deploymentId,
+      instructions,
+      input: toInput(context(input)),
+      text: textFormat ? { format: textFormat } : undefined,
+      store: false,
+    });
+    const { usage, output_text: answer } = response;
 
     await db.AIUsage.create({
-      promptTokens: usage.prompt_tokens,
-      completionTokens: usage.completion_tokens,
+      promptTokens: usage.input_tokens,
+      completionTokens: usage.output_tokens,
       totalTokens: usage.total_tokens,
       tool: usageName,
       userId,
@@ -165,8 +161,7 @@ const ask = async (tool, input, { userId, courseId, projectId }) => {
       courseId,
     });
 
-    const { content } = completion.choices[0].message;
-    return responseFormat ? JSON.parse(content) : content;
+    return textFormat ? JSON.parse(answer) : answer;
   } catch (err) {
     throw new Error(`AI request ${tool} failed: ${err.message}`, { cause: err });
   }
