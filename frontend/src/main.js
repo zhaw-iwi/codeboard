@@ -14,6 +14,7 @@ const vuetify = createVuetify({
     defaultTheme: 'light',
   },
   defaults: {
+    VContainer: { maxWidth: 1200 },
     VCard: { rounded: 'lg', border: true, flat: true },
     VBtn: { rounded: 'lg', variant: 'tonal' },
     VBtnToggle: { rounded: 'lg', VBtn: { rounded: undefined } },
