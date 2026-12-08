@@ -5,6 +5,7 @@ import api from '@/config/axios';
 import { useAuthStore } from '@/stores/auth';
 import { useSnackbar } from '@/composables/useSnackbar';
 import BackButton from '@/components/BackButton.vue';
+import TableToolbar from '@/components/TableToolbar.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -55,7 +56,7 @@ const headers = computed(() => {
       { title: 'Tests failed', key: 'numTestsFailed', align: 'end' },
     );
   }
-  list.push({ title: '', key: 'actions', sortable: false, align: 'end' });
+  list.push({ title: 'Actions', key: 'actions', sortable: false, width: '1%' });
   return list;
 });
 
@@ -101,83 +102,76 @@ watch(() => route.fullPath, loadVersions, { immediate: true });
 
 <template>
   <v-container v-if="versions">
-    <!-- Title -->
-    <div class="d-flex align-center flex-wrap ga-4 mb-6">
-      <BackButton :fallback="backFallback" />
-      <h1 class="text-h4">{{ title }}</h1>
-      <v-spacer />
-      <v-text-field
-        v-model="search"
-        placeholder="Filter by username / project"
-        prepend-inner-icon="mdi-magnify"
-        max-width="300"
-        hide-details
-        clearable
-      />
-    </div>
+    <v-data-table
+      :headers="headers"
+      :items="versions"
+      :search="search"
+      :filter-keys="['user.username', 'project.projectname']"
+      :sort-by="[{ key: 'updatedAt', order: 'desc' }]"
+      :items-per-page="25"
+      no-data-text="No data found."
+    >
+      <template #top>
+        <TableToolbar v-model:search="search" :title="title" search-placeholder="Filter by username or project">
+          <template #prepend><BackButton :fallback="backFallback" /></template>
+        </TableToolbar>
+      </template>
 
-    <v-card>
-      <v-data-table
-        :headers="headers"
-        :items="versions"
-        :search="search"
-        :filter-keys="['user.username', 'project.projectname']"
-        :sort-by="[{ key: 'updatedAt', order: 'desc' }]"
-        :items-per-page="25"
-        no-data-text="No data found."
-      >
-        <template #item.user.username="{ value }">
-          <router-link :to="`/users/${value}`">{{ value }}</router-link>
-        </template>
-        <template #item.updatedAt="{ value }">{{ formatDateTime(value) }}</template>
-        <template #item.courseId="{ value }">
-          <v-chip v-if="value > 0" size="small" label>#{{ value }}</v-chip>
-          <template v-else>-</template>
-        </template>
+      <template #item.updatedAt="{ value }">{{ formatDateTime(value) }}</template>
+      <template #item.courseId="{ value }">
+        <v-chip v-if="value > 0" size="small" label>#{{ value }}</v-chip>
+        <template v-else>-</template>
+      </template>
 
-        <!-- Help requests -->
-        <template #item.status="{ value }">
-          <v-chip :color="value === 'answered' ? 'success' : 'warning'" size="small" label>{{ value }}</v-chip>
+      <!-- Help requests -->
+      <template #item.status="{ value }">
+        <v-chip :color="value === 'answered' ? 'success' : 'warning'" size="small" label>{{ value }}</v-chip>
+      </template>
+      <template #item.bestSubmission="{ item }">
+        <template v-if="item.bestSubmission">
+          {{ orDash(item.bestSubmission.testResult) }} · {{ formatDateTime(item.bestSubmission.updatedAt) }}
         </template>
-        <template #item.bestSubmission="{ item }">
-          <router-link
+        <template v-else>-</template>
+      </template>
+
+      <!-- Submissions -->
+      <template #item.testResult="{ value }">
+        <v-chip :color="value >= 0.99 ? 'success' : undefined" size="small" label>{{ orDash(value) }}</v-chip>
+      </template>
+      <template #item.numTestsPassed="{ value }">{{ orDash(value) }}</template>
+      <template #item.numTestsFailed="{ value }">{{ orDash(value) }}</template>
+
+      <template #item.actions="{ item }">
+        <div class="d-flex justify-end ga-1">
+          <v-btn
+            v-if="type === 'helprequests' && item.status !== 'answered'"
+            icon="mdi-check"
+            size="small"
+            variant="text"
+            aria-label="Mark as answered"
+            v-tooltip="'Mark as answered'"
+            @click="markAnswered(item)"
+          />
+          <v-btn
             v-if="item.bestSubmission"
+            icon="mdi-trophy-outline"
+            size="small"
+            variant="text"
+            :aria-label="`Open the best submission of ${item.user?.username}`"
+            v-tooltip="'Open best submission'"
             :to="`/projects/${item.projectId}/submissions/${item.bestSubmission.id}`"
-          >
-            {{ orDash(item.bestSubmission.testResult) }} · {{ formatDateTime(item.bestSubmission.updatedAt) }}
-          </router-link>
-          <template v-else>-</template>
-        </template>
-
-        <!-- Submissions -->
-        <template #item.testResult="{ value }">
-          <v-chip :color="value >= 0.99 ? 'success' : undefined" size="small" label>{{ orDash(value) }}</v-chip>
-        </template>
-        <template #item.numTestsPassed="{ value }">{{ orDash(value) }}</template>
-        <template #item.numTestsFailed="{ value }">{{ orDash(value) }}</template>
-
-        <template #item.actions="{ item }">
-          <div class="d-flex justify-end ga-1">
-            <v-btn
-              v-if="type === 'helprequests' && item.status !== 'answered'"
-              icon="mdi-check"
-              size="small"
-              variant="text"
-              aria-label="Mark as answered"
-              v-tooltip="'Mark as answered'"
-              @click="markAnswered(item)"
-            />
-            <v-btn
-              icon="mdi-code-braces"
-              size="small"
-              variant="text"
-              v-tooltip="'Open in IDE'"
-              :to="`/projects/${item.projectId}/${type}/${item.id}`"
-            />
-          </div>
-        </template>
-      </v-data-table>
-    </v-card>
+          />
+          <v-btn
+            icon="mdi-code-braces"
+            size="small"
+            variant="text"
+            :aria-label="`Open the version of ${item.user?.username} in the IDE`"
+            v-tooltip="'Open in IDE'"
+            :to="`/projects/${item.projectId}/${type}/${item.id}`"
+          />
+        </div>
+      </template>
+    </v-data-table>
   </v-container>
 
   <v-progress-linear v-else indeterminate color="primary" />

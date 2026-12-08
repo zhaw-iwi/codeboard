@@ -15,6 +15,12 @@ const vuetify = createVuetify({
   },
   defaults: {
     VContainer: { maxWidth: 1200 },
+    VDataTable: {
+      density: 'compact',
+      headerProps: { class: 'bg-surface-light font-weight-bold' },
+      mobileBreakpoint: 'sm',
+      class: 'border rounded-lg text-medium-emphasis',
+    },
     VCard: { rounded: 'lg', border: true, flat: true },
     VBtn: { rounded: 'lg', variant: 'tonal' },
     VBtnToggle: { rounded: 'lg', VBtn: { rounded: undefined } },

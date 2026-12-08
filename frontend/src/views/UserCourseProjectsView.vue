@@ -26,19 +26,15 @@ watch(() => route.params.courseId, loadProjects, { immediate: true });
 <template>
   <v-container v-if="course">
     <!-- Course projects -->
-    <div class="d-flex align-center flex-wrap ga-4 mb-6">
-      <BackButton :fallback="ownCourses" />
-      <h1 class="text-h4">Projects in {{ course.coursename }}</h1>
-    </div>
-
-    <v-empty-state v-if="!course.projectSet.length" icon="mdi-folder-outline" title="No projects in this course" />
-
     <ProjectTable
-      v-if="course.projectSet.length"
       :projects="course.projectSet"
       :course-id="route.params.courseId"
+      :title="`Projects in ${course.coursename}`"
+      empty-text="No projects in this course"
       show-actions
-    />
+    >
+      <template #prepend><BackButton :fallback="ownCourses" /></template>
+    </ProjectTable>
   </v-container>
 
   <v-progress-linear v-else indeterminate color="primary" />

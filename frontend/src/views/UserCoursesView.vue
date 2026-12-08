@@ -62,23 +62,12 @@ watch(() => route.params.username, loadCourses, { immediate: true });
 <template>
   <v-container v-if="user">
     <!-- Own courses -->
-    <div class="d-flex align-center flex-wrap ga-4 mb-6">
-      <h1 class="text-h4">Own courses</h1>
-      <v-spacer />
-      <v-btn color="success" prepend-icon="mdi-plus" @click="newCourseDialog = true">Create new course</v-btn>
-    </div>
-
-    <v-empty-state
-      v-if="!user.courseOwnerSet.length"
-      icon="mdi-school-outline"
-      title="No courses found"
-      action-text="Create new course"
-      @click:action="newCourseDialog = true"
-    />
-
     <ListTable
-      v-if="user.courseOwnerSet.length"
       :items="user.courseOwnerSet"
+      title="Own courses"
+      add-text="Create course"
+      empty-text="No courses found"
+      @add="newCourseDialog = true"
       name-title="Course"
       name-key="coursename"
       :columns="columns"

@@ -70,15 +70,17 @@ watch(() => route.params.username, loadImages, { immediate: true });
 <template>
   <v-container v-if="images">
     <!-- Own images -->
-    <div class="d-flex align-center flex-wrap ga-4 mb-6">
-      <h1 class="text-h4">Own images</h1>
-      <v-spacer />
-      <v-btn color="success" prepend-icon="mdi-upload" @click="uploadDialog = true">Upload images</v-btn>
-    </div>
-
-    <v-empty-state v-if="!images.length" icon="mdi-image-outline" title="No images uploaded yet" />
-
-    <ListTable v-else :items="images" name-title="Name" name-key="imgName" :columns="columns">
+    <ListTable
+      :items="images"
+      title="Own images"
+      add-text="Upload images"
+      add-icon="mdi-upload"
+      empty-text="No images uploaded yet"
+      name-title="Name"
+      name-key="imgName"
+      :columns="columns"
+      @add="uploadDialog = true"
+    >
       <template #item.createdAt="{ value }">{{ formatDate(value) }}</template>
 
       <template #item.path="{ item }">

@@ -52,6 +52,8 @@ const copyLink = async (project) => {
 
 <template>
   <ListTable :items="projects" name-title="Project" name-key="projectname" :columns="columns">
+    <template v-if="$slots.prepend" #prepend><slot name="prepend" /></template>
+
     <template #badges="{ item }">
       <v-icon
         v-if="item.isPrivate"

@@ -30,23 +30,14 @@ watch(() => route.params.username, loadProjects, { immediate: true });
 <template>
   <v-container v-if="user">
     <!-- Own projects -->
-    <div class="d-flex align-center flex-wrap ga-4 mb-6">
-      <h1 class="text-h4">{{ isSelf ? 'Own projects' : `Projects of ${user.username}` }}</h1>
-      <v-spacer />
-      <v-btn v-if="isSelf" color="success" prepend-icon="mdi-plus" @click="newProjectDialog = true">
-        Create new project
-      </v-btn>
-    </div>
-
-    <v-empty-state
-      v-if="!user.ownerSet.length"
-      icon="mdi-folder-outline"
-      title="No projects found"
-      :action-text="isSelf ? 'Create new project' : undefined"
-      @click:action="newProjectDialog = true"
+    <ProjectTable
+      :projects="user.ownerSet"
+      :show-actions="isSelf"
+      :title="isSelf ? 'Own projects' : `Projects of ${user.username}`"
+      :add-text="isSelf ? 'Create project' : null"
+      empty-text="No projects found"
+      @add="newProjectDialog = true"
     />
-
-    <ProjectTable v-if="user.ownerSet.length" :projects="user.ownerSet" :show-actions="isSelf" />
 
     <!-- Assigned projects -->
     <template v-if="user.userSet?.length">
